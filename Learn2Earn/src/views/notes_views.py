@@ -162,17 +162,27 @@ class BrowseView(BaseView):
         finally:
             self.ctx.busy(False)
 
+    
+
+    
     def _render_results(self) -> None:
         vm = self.ctx.vm.notes
         subject = None if self.subject.value in (None, ALL) else self.subject.value
         level = None if self.level.value in (None, ALL) else self.level.value
+
+        # Check whether the student entered a search query.
+        has_query = bool((self.query.value or "").strip())
+
         hits = vm.search(self.query.value or "", subject, level)
         self.count.value = f"{len(hits)} resource(s) found."
+
         self.results.controls = [
             note_tile(
                 h.note,
-                badge=h.label,
+                badge=h.label if has_query else "",
                 show_owner=True,
+                relevance_percent=h.percent if has_query else None,
+                matched_terms=h.terms if has_query else (),
                 actions=[
                     ft.OutlinedButton(
                         "Read",
@@ -184,15 +194,19 @@ class BrowseView(BaseView):
                         icon=ft.Icons.BOOKMARK
                         if vm.is_saved(h.note.id)
                         else ft.Icons.BOOKMARK_BORDER,
-                        on_click=self.ctx.guard(lambda _e, n=h.note: self._toggle_save(n)),
+                        on_click=self.ctx.guard(
+                            lambda _e, n=h.note: self._toggle_save(n)
+                        ),
                     ),
                 ],
             )
             for h in hits
         ] or [empty_state("No matching resources. Try another keyword.")]
 
+
     def _toggle_save(self, note: Note) -> None:
         self.ctx.show_result(self.ctx.vm.notes.toggle_save(note.id))
+
 
 
 class UploadView(BaseView):
