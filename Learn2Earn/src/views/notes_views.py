@@ -254,15 +254,31 @@ class UploadView(BaseView):
         self.file_name = editing.file_name if editing else ""
         self.file_path = editing.file_path if editing else ""
         self.file_label = muted(self.file_name or "No file attached.")
+        # Only required fields are included in validation highlighting.
+        # Only required fields
         self.fields = {
             "title": self.title,
             "subject": self.subject,
             "topic": self.topic,
             "course": self.course,
             "level": self.level,
-            "description": self.description,
-            "content": self.content,
         }
+
+        # Automatically clear errors when the user edits a field
+        def clear_field_error(e):
+            control = e.control
+
+            if isinstance(control, ft.Dropdown):
+                if control.error_text:
+                    control.error_text = None
+                    self.ctx.page.update()
+            else:
+                if control.error:
+                    control.error = None
+                    self.ctx.page.update()
+
+        for control in self.fields.values():
+            control.on_change = clear_field_error
         self.root.controls = [
             page_header(
                 "Edit Note" if editing else "Upload Note",
@@ -317,16 +333,41 @@ class UploadView(BaseView):
         )
 
     def save(self, submit: bool) -> None:
-        """Send the form to the ViewModel and show field errors or a confirmation."""
+        """Validate the form and show field errors or the attachment notification."""
+
         self.ctx.busy(True)
+
         try:
-            result = self.ctx.vm.notes.save_note(self._fields(), submit, self.note_id)
+            result = self.ctx.vm.notes.save_note(
+                self._fields(), submit, self.note_id
+            )
         finally:
             self.ctx.busy(False)
+
+        # Apply validation errors to the individual fields.
         for name, control in self.fields.items():
-            control.error_text = result.errors.get(name)
+            error = result.errors.get(name)
+
+            if isinstance(control, ft.Dropdown):
+                control.error_text = error
+            else:
+                control.error = error
+
         self.ctx.page.update()
+
+        # Handle validation failures separately.
+        if not result.ok:
+
+            # Show SnackBar only for missing note text and attachment.
+            if "content" in result.errors:
+                self.ctx.toast("No attached file.")
+
+            # Do not show the general validation message in the SnackBar.
+            return
+
+        # Show success message only when saving or submitting succeeds.
         self.ctx.show_result(result)
+
         if result.ok:
             self.ctx.navigate("my_notes")
 

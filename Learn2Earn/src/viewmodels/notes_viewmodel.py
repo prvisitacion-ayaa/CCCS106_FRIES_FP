@@ -126,15 +126,21 @@ class NotesViewModel:
 
     @staticmethod
     def validate(fields: NoteFields, for_review: bool) -> dict[str, str]:
-        """Check the note form. A draft needs only the basics; a submission needs content too."""
+        """Validate required note details and submission requirements."""
+
         errors = v.collect(
             title=v.first_error(
-                v.required(fields.title, "Title"), v.max_length(fields.title, "Title", 100)
+                v.required(fields.title, "Resource title"),
+                v.max_length(fields.title, "Resource title", 100),
             ),
             subject=v.required(fields.subject, "Subject"),
             topic=v.required(fields.topic, "Topic"),
-            course=v.required(fields.course, "Course"),
-            level=None if fields.level in v.LEVELS else "Choose a learning level.",
+            course=v.required(fields.course, "Course / Program"),
+            level=(
+                None
+                if fields.level in v.LEVELS
+                else "Choose a learning level."
+            ),
             description=v.max_length(fields.description, "Description", 500),
             keywords=(
                 None
@@ -142,10 +148,14 @@ class NotesViewModel:
                 else f"Use at most {MAX_KEYWORDS} keywords."
             ),
         )
+
+        # Keep the existing submission rule:
+        # Note text or an attached file is needed when submitting for review.
         if for_review and len(fields.content.strip()) < MIN_CONTENT_CHARS and not fields.file_path:
             errors["content"] = (
                 f"Add at least {MIN_CONTENT_CHARS} characters of note text, or attach a file."
             )
+
         return errors
 
     def save_note(self, fields: NoteFields, submit: bool, note_id: int | None = None) -> Result:

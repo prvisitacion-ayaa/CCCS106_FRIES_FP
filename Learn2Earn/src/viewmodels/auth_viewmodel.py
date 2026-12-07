@@ -84,17 +84,49 @@ class AuthViewModel:
         return Result.success("Account created. You can log in now.")
 
     def login(self, email: str, password: str) -> Result:
-        """Check the credentials and, on success, make the user the current user."""
-        if not email.strip() or not password:
-            return Result.failure("Please enter your email and password.")
-        found = self._repo.get_credentials(email)
-        # One generic message for every failure so the form does not reveal which emails exist.
-        if found is None or not verify_password(password, found.password_hash, found.salt):
-            return Result.failure("Incorrect email or password.")
+        """Check credentials and identify the incorrect login field."""
+
+        if not email.strip():
+            return Result.failure(
+                "Email is required.",
+                {"email": "Email is required."}
+            )
+
+        if not password:
+            return Result.failure(
+                "Password is required.",
+                {"password": "Password is required."}
+            )
+
+        found = self._repo.get_credentials(email.strip())
+
+        # Check whether the email exists.
+        if found is None:
+            return Result.failure(
+                "Email address not found.",
+                {"email": "This email is not registered."}
+            )
+
+        # Check whether the password matches.
+        if not verify_password(
+            password,
+            found.password_hash,
+            found.salt
+        ):
+            return Result.failure(
+                "Incorrect password.",
+                {"password": "Your password is incorrect."}
+            )
+
+        # Check whether the account is active.
         if not found.user.is_active:
-            return Result.failure("This account is disabled. Please contact the administrator.")
+            return Result.failure(
+                "This account is disabled. Please contact the administrator."
+            )
+
         self._store.current_user = found.user
         self._store.notify("session")
+
         return Result.success(data=found.user)
 
     def logout(self) -> None:

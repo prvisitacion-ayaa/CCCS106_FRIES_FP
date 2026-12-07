@@ -1,6 +1,7 @@
 """Login, registration and first-run administrator setup screens."""
 
 import flet as ft
+import re
 
 import app_info
 from views.components import card, fit_width, muted
@@ -118,9 +119,22 @@ def _frame(ctx: ViewContext, form: ft.Control) -> ft.Control:
     )
 
 
-def _error_setter(fields: dict[str, ft.TextField], errors: dict[str, str]) -> None:
+def set_field_error(field, error):
+    field.error = error
+
+
+def _error_setter(fields, errors):
     for name, control in fields.items():
-        control.error_text = errors.get(name)
+        set_field_error(control, errors.get(name))
+
+
+def validate_email(email):
+    return bool(
+        re.fullmatch(
+            r"[^@\s]+@[^@\s]+\.[^@\s]+",
+            email.strip()
+        )
+    )
 
 
 def login_screen(
@@ -141,14 +155,71 @@ def login_screen(
     )
     message = ft.Text("", color=ft.Colors.RED_400, size=13, text_align=ft.TextAlign.CENTER)
 
+    def clear_email_error(e):
+        if email.error:
+            set_field_error(email, None)
+
+    def clear_password_error(e):
+        if password.error:
+            set_field_error(password, None)
+
+    email.on_change = clear_email_error
+    password.on_change = clear_password_error
+
     def login(_event=None) -> None:
+        email_value = (email.value or "").strip()
+        password_value = password.value or ""
+
+        # Check email
+        if not email_value:
+            set_field_error(email, "Email is required.")
+            ctx.page.update()
+            return
+
+        if not validate_email(email_value):
+            set_field_error(
+                email,
+                "Please enter a valid email address."
+            )
+            ctx.page.update()
+            return
+
+        set_field_error(email, None)
+
+        # Check password
+        if not password_value:
+            set_field_error(password, "Password is required.")
+            ctx.page.update()
+            return
+
+        set_field_error(password, None)
+
         ctx.busy(True)
+
         try:
-            result = ctx.vm.auth.login(email.value or "", password.value or "")
+            result = ctx.vm.auth.login(
+                email_value,
+                password_value
+            )
         finally:
             ctx.busy(False)
+
         message.value = "" if result.ok else result.message
+
+        if not result.ok:
+            errors = getattr(result, "errors", {}) or {}
+
+            # Highlight only the fields identified by authentication.
+            _error_setter(
+                {
+                    "email": email,
+                    "password": password,
+                },
+                errors
+            )
+
         ctx.page.update()
+
         if result.ok:
             on_login()
 
@@ -308,9 +379,9 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
     def show(result) -> None:
         message.value = result.message
         message.color = ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
-        email.error_text = result.errors.get("email")
-        code.error_text = result.errors.get("code")
-        password.error_text = result.errors.get("password")
+        email.error = result.errors.get("email")
+        code.error = result.errors.get("code")
+        password.error = result.errors.get("password")
         ctx.page.update()
 
     def send(_event=None) -> None:
