@@ -101,6 +101,8 @@ def note_tile(
     badge: str = "",
     show_owner: bool = False,
     on_open=None,
+    relevance_percent: int | None = None,
+    matched_terms: tuple[str, ...] = (),
 ) -> ft.Container:
     """One note in a list: icon, title and details, status and points on the right, then a chevron.
 
@@ -113,16 +115,42 @@ def note_tile(
     ]
     if show_owner:
         lines.append(muted(f"by {note.owner_name}"))
-    if badge:
+    
+    if relevance_percent is not None:
+        lines.append(
+            ft.Text(
+                f"✨ {badge} · {relevance_percent}% match",
+                size=12,
+                weight=ft.FontWeight.BOLD,
+                color="#C79500",
+            )
+        )
+
+        if matched_terms:
+            lines.append(
+                muted(f"Matched terms: {', '.join(matched_terms)}")
+            )
+
+    elif badge:
         lines.append(
             ft.Row(
                 [
-                    ft.Icon(ft.Icons.AUTO_AWESOME, size=14, color="#C79500"),
-                    ft.Text(badge, size=12, weight=ft.FontWeight.BOLD, color="#9A7300"),
+                    ft.Icon(
+                        ft.Icons.AUTO_AWESOME,
+                        size=14,
+                        color="#C79500",
+                    ),
+                    ft.Text(
+                        badge,
+                        size=12,
+                        weight=ft.FontWeight.BOLD,
+                        color="#9A7300",
+                    ),
                 ],
                 spacing=4,
             )
         )
+
     if note.file_name:
         lines.append(muted(f"Attachment: {note.file_name}"))
     if note.status == "Rejected" and note.reviewer_comment:
