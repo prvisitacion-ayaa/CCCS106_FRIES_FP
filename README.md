@@ -6,11 +6,11 @@ Learn2Earn is an academic note-sharing and reward platform for CSPC students. St
 an administrator reviews them, approved notes earn **Learn Points**, and points unlock premium
 features. Search uses TF-IDF with cosine similarity. Built with Flet (Python) for CCCS 106.
 
-| Desktop width | Phone width |
-|---|---|
-| _docs/screenshots/desktop.png_ | _docs/screenshots/phone.png_ |
+| Desktop width | 
+|---|
+| _docs/screenshots/desktop.png_ |
 
-(Add the two screenshots to `docs/screenshots/` and link them here.)
+(Add the screenshots to `docs/screenshots/` and link it here.)
 
 ## Features
 
