@@ -1,0 +1,29 @@
+# Environments
+.venv/
+venv/
+env/
+.env
+
+# Caches and tools
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.flet/
+.vscode/
+.idea/
+.DS_Store
+
+# Build output and packages
+build/
+dist/
+*.exe
+*.apk
+*.app
+
+# Local data and logs
+*.db
+*.sqlite
+*.log
