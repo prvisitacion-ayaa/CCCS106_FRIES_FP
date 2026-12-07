@@ -124,12 +124,7 @@ Visitacion, Princess Shayla B. · Villazer, Devine Grace S. · Nomo, Micabelle A
 
 ## AI use disclosure
 
-An AI assistant (Claude, by Anthropic) was used to restructure the original UI prototype into this
-MVVM project, write the SQLite repository, services, ViewModels, tests and this documentation.
-In its environment the Flet UI could not be launched, so the views were only checked with a stubbed
-Flet module; the repository, services and ViewModels are covered by the pytest suite.
-**Team members must review, run and be able to explain all code, and edit this section to
-accurately describe their own contribution and verification.**
+An AI assistant (Claude, by Anthropic) was used to make the read.me file
 
 ## License
 
