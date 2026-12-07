@@ -1,13 +1,16 @@
 """Student-facing note rules: upload, edit, search, save, delete with undo."""
 
+import re
 import shutil
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from data import paths
 from data.models import Note, NoteFields, User
 from data.repository import Repository
+from services.keywords import MAX_KEYWORDS, join_keywords, parse_keywords, suggest_keywords
+from services.originality import OriginalityChecker, OriginalityResult, Source
 from services.recommender import Recommender, note_document, relevance_label
 from services.text_extract import TEXT_TYPES, extract_text
 from viewmodels import rewards
@@ -20,6 +23,11 @@ MAX_FILE_BYTES = 200_000
 TEXT_EXTENSIONS = (".txt", ".md")
 MIN_CONTENT_CHARS = 50
 SORT_OPTIONS = ("newest", "title", "status")
+LIVE_SHARED_STATUSES = (
+    NoteStatus.PENDING.value,
+    NoteStatus.APPROVED.value,
+    NoteStatus.ARCHIVED.value,
+)
 MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
 # extension -> the bytes a genuine file of that type starts with (None = plain text)
 ATTACHMENT_SIGNATURES: dict[str, bytes | None] = {
@@ -32,6 +40,11 @@ ATTACHMENT_SIGNATURES: dict[str, bytes | None] = {
     ".txt": None,
     ".md": None,
 }
+
+
+def _keyword_count(raw: str) -> int:
+    """How many distinct keywords the student typed (before the limit is applied)."""
+    return len({" ".join(p.split()).lower() for p in re.split(r"[,;\n]+", raw or "") if p.strip()})
 
 
 @dataclass(frozen=True)
@@ -50,6 +63,12 @@ class SearchHit:
     note: Note
     score: float
     label: str
+    terms: tuple[str, ...] = ()
+
+    @property
+    def percent(self) -> int:
+        """The cosine similarity as a whole percentage (0 for unranked results)."""
+        return round(self.score * 100)
 
 
 class NotesViewModel:
@@ -62,8 +81,10 @@ class NotesViewModel:
         recommender: Recommender,
         workflow: WorkflowService,
         uploads_dir: Path | None = None,
+        originality: OriginalityChecker | None = None,
     ) -> None:
         self._uploads_dir = uploads_dir
+        self._originality = originality or OriginalityChecker()
         self._repo = repo
         self._store = store
         self._recommender = recommender
@@ -115,6 +136,11 @@ class NotesViewModel:
             course=v.required(fields.course, "Course"),
             level=None if fields.level in v.LEVELS else "Choose a learning level.",
             description=v.max_length(fields.description, "Description", 500),
+            keywords=(
+                None
+                if _keyword_count(fields.keywords) <= MAX_KEYWORDS
+                else f"Use at most {MAX_KEYWORDS} keywords."
+            ),
         )
         if for_review and len(fields.content.strip()) < MIN_CONTENT_CHARS and not fields.file_path:
             errors["content"] = (
@@ -138,6 +164,7 @@ class NotesViewModel:
             fields.content.strip(),
             fields.file_name,
             fields.file_path,
+            join_keywords(parse_keywords(fields.keywords)),
         )
         twin = self._repo.find_note_by_title(self.user.id, clean.title)
         if twin is not None and twin.id != note_id:
@@ -145,6 +172,17 @@ class NotesViewModel:
                 "You already have a note with this title.",
                 {"title": "You already have a note with this title."},
             )
+
+        if submit:
+            duplicate = self.check_originality(clean.content, note_id)
+            if duplicate.blocks_submission:
+                return Result.failure(
+                    f"This note is almost identical to '{duplicate.matched_title}' by "
+                    f"{duplicate.matched_owner}. Submit only your own original notes.",
+                    {"content": "The text is a copy of an existing note."},
+                )
+            if not clean.keywords:
+                clean = replace(clean, keywords=join_keywords(self._suggest(clean, note_id)))
 
         if note_id is None:
             note_id = self._repo.add_note(self.user.id, clean)
@@ -233,6 +271,13 @@ class NotesViewModel:
             return Result.failure(
                 f"Add at least {MIN_CONTENT_CHARS} characters of note text before submitting."
             )
+        if note is not None:
+            duplicate = self.check_originality(note.content, note_id)
+            if duplicate.blocks_submission:
+                return Result.failure(
+                    f"This note is almost identical to '{duplicate.matched_title}' by "
+                    f"{duplicate.matched_owner}. Submit only your own original notes."
+                )
         return self._workflow.transition(note_id, NoteStatus.PENDING, self.user)
 
     def withdraw(self, note_id: int) -> Result:
@@ -254,6 +299,70 @@ class NotesViewModel:
         self._store.push_undo(f"Deleted '{note.title}'", revert)
         self._store.notify("notes")
         return Result.success(f"'{note.title}' was deleted.")
+
+    # ---- originality and keywords -----------------------------------------
+
+    def check_originality(self, text: str, note_id: int | None = None) -> OriginalityResult:
+        """Compare ``text`` with every submitted note (not drafts) and the trusted references."""
+        sources = [
+            Source(n.title, n.owner_name, n.content)
+            for n in self._repo.list_notes()
+            if n.id != note_id and n.status in LIVE_SHARED_STATUSES and n.content.strip()
+        ]
+        return self._originality.check(text, sources)
+
+    def suggest_keywords(self, title: str, subject: str, topic: str, content: str) -> list[str]:
+        """Suggest important terms for a note being written (the form's Suggest button)."""
+        text = f"{title} {subject} {topic} {content}"
+        return suggest_keywords(text, self._corpus(None), top_n=6)
+
+    def _suggest(self, fields: NoteFields, note_id: int | None) -> list[str]:
+        text = f"{fields.title} {fields.subject} {fields.topic} {fields.content}"
+        return suggest_keywords(text, self._corpus(note_id), top_n=5)
+
+    def _corpus(self, exclude_id: int | None) -> list[str]:
+        return [
+            n.content
+            for n in self._repo.list_approved_student_notes()
+            if n.id != exclude_id and n.content.strip()
+        ]
+    # ---- sharing -----------------------------------------------------------
+
+    def export_text(self, note_id: int) -> Result:
+        """Format a note (own note, or any approved note) as shareable plain text."""
+        note = self._repo.get_note(note_id)
+        if note is None or note.deleted_at:
+            return Result.failure("That note no longer exists.")
+        if note.status != NoteStatus.APPROVED and note.owner_id != self.user.id:
+            return Result.failure("Only approved notes can be shared.")
+        lines = [
+            note.title,
+            "=" * len(note.title),
+            f"Subject: {note.subject}   Topic: {note.topic}",
+            f"Course: {note.course}   Level: {note.level}",
+            f"Author: {note.owner_name}",
+        ]
+        if note.keywords:
+            lines.append(f"Keywords: {note.keywords}")
+        if note.description:
+            lines += ["", note.description]
+        lines += ["", note.content or "(This note has no text; see the attached file.)"]
+        lines += ["", "Shared from Learn2Earn (CSPC). Please credit the author."]
+        return Result.success(data="\n".join(lines))
+
+    def save_export(self, note_id: int, destination: str) -> Result:
+        """Write the shareable text of a note to a .txt file chosen by the user."""
+        exported = self.export_text(note_id)
+        if not exported.ok:
+            return exported
+        target = Path(destination)
+        if target.suffix.lower() not in TEXT_EXTENSIONS:
+            target = target.with_suffix(".txt")
+        try:
+            target.write_text(exported.data, encoding="utf-8")
+        except OSError:
+            return Result.failure("The file could not be saved. Choose another folder.")
+        return Result.success(f"Saved to {target.name}.", str(target))
 
     # ---- reading -----------------------------------------------------------
 
@@ -278,24 +387,88 @@ class NotesViewModel:
         """
         if not self.filters_unlocked:
             subject = level = None
-        candidates = self._repo.list_notes(
-            status=NoteStatus.APPROVED.value, subject=subject or None, level=level or None
-        )
+        candidates = [
+                n
+                for n in self._repo.list_approved_student_notes()
+                if (not subject or n.subject.casefold() == subject.casefold())
+                and (not level or n.level == level)
+            ]
         if not query.strip():
             return [SearchHit(n, 0.0, "") for n in candidates]
 
         by_id = {n.id: n for n in candidates}
-        ranked = self._recommender.rank(query, [(n.id, note_document(n)) for n in candidates])
-        hits = [SearchHit(by_id[i], s, relevance_label(s)) for i, s in ranked]
+        ranked = self._recommender.rank_with_terms(
+            query, [(n.id, note_document(n)) for n in candidates]
+        )
+        hits = [
+            SearchHit(by_id[m.doc_id], m.score, relevance_label(m.score), m.terms) for m in ranked
+        ]
         if hits:
             return hits
-        keyword = self._repo.list_notes(
-            status=NoteStatus.APPROVED.value,
-            subject=subject or None,
-            level=level or None,
-            text=query,
-        )
+        query_lower = query.casefold()
+
+        keyword = [
+            n
+            for n in candidates
+            if query_lower in n.title.casefold()
+            or query_lower in n.subject.casefold()
+            or query_lower in n.topic.casefold()
+            or query_lower in n.keywords.casefold()
+        ]
         return [SearchHit(n, 0.0, "Keyword match") for n in keyword]
+
+    def related_notes(self, note_id: int, limit: int = 3) -> list[SearchHit]:
+        """Find similar approved student resources, excluding the source resource."""
+        candidates = self._repo.list_approved_student_notes()
+
+        by_id = {n.id: n for n in candidates}
+
+        # The source must also be an eligible approved student resource.
+        source = by_id.get(note_id)
+        if source is None:
+            return []
+
+        others = [n for n in candidates if n.id != note_id]
+
+        ranked = self._recommender.rank_with_terms(
+            note_document(source),
+            [(n.id, note_document(n)) for n in others],
+        )
+
+        return [
+            SearchHit(by_id[m.doc_id], m.score, relevance_label(m.score), m.terms)
+            for m in ranked[:limit]
+        ]
+
+    def recommended_for_me(self, limit: int = 4) -> list[SearchHit]:
+        """Approved notes of other students that match this student's learning profile.
+
+        The profile text is built from the student's course and year plus the subject, topic and
+        keywords of their own and saved notes. A student with no activity gets an empty list.
+        """
+        user = self.user
+        mine = self._repo.list_notes(owner_id=user.id)
+        saved = self._repo.list_saved_notes(user.id)
+        parts = [user.course, user.year_level]
+        for note in [*mine, *saved]:
+            parts += [note.subject, note.topic, note.keywords, note.title]
+        profile = " ".join(p for p in parts if p).strip()
+        if not profile or not (mine or saved):
+            return []
+        seen = {n.id for n in saved}
+        candidates = [
+            n
+            for n in self._repo.list_approved_student_notes()
+            if n.owner_id != user.id and n.id not in seen
+        ]
+        by_id = {n.id: n for n in candidates}
+        ranked = self._recommender.rank_with_terms(
+            profile, [(n.id, note_document(n)) for n in candidates]
+        )
+        return [
+            SearchHit(by_id[m.doc_id], m.score, relevance_label(m.score), m.terms)
+            for m in ranked[:limit]
+        ]
 
     def saved_notes(self) -> list[Note]:
         """My bookmarked notes."""

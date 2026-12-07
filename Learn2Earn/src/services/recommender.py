@@ -1,6 +1,7 @@
 """Academic Resource Recommendation: TF-IDF vectors compared by cosine similarity."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -8,11 +9,22 @@ from sklearn.metrics.pairwise import cosine_similarity
 from data.models import Note
 
 
+@dataclass(frozen=True)
+class RankedMatch:
+    """A ranked document and the query terms that contributed to its match."""
+
+    doc_id: int
+    score: float
+    terms: tuple[str, ...] = ()
+
+
 def note_document(note: Note) -> str:
-    """Build the searchable text of a note. Title, subject and topic are repeated so that
-    a match there counts for more than a match deep inside the body."""
+    """Build searchable text from note metadata and extracted/uploaded content."""
     heading = f"{note.title} {note.subject} {note.topic}"
-    return f"{heading} {heading} {note.course} {note.description} {note.content} {note.file_name}"
+    return (
+        f"{heading} {heading} {note.course} {note.level} {note.description} "
+        f"{note.keywords} {note.content} {note.file_name}"
+    )
 
 
 def relevance_label(score: float) -> str:
@@ -25,24 +37,67 @@ def relevance_label(score: float) -> str:
 
 
 class Recommender:
-    """Ranks documents by textual relevance to a query."""
+    """Ranks documents by textual relevance to a query using TF-IDF and cosine similarity."""
+
+    @staticmethod
+    def _vectorizer() -> TfidfVectorizer:
+        return TfidfVectorizer(
+            stop_words="english",
+            sublinear_tf=True,
+            ngram_range=(1, 2),
+        )
+
+    def rank_with_terms(
+        self, query: str, documents: Sequence[tuple[int, str]]
+    ) -> list[RankedMatch]:
+        """Return positive-scoring matches, highest score first, with matched query terms.
+
+        Each document is a (database id, searchable text) pair. The vectorizer is fitted
+        to the current approved-resource corpus, then the query is transformed using the
+        same vocabulary and IDF weights. Empty queries/corpora and corpora with no usable
+        terms safely return an empty list.
+        """
+        if not query or not query.strip() or not documents:
+            return []
+
+        vectorizer = self._vectorizer()
+        try:
+            document_matrix = vectorizer.fit_transform([text or "" for _, text in documents])
+        except ValueError:  # The corpus contains no usable terms.
+            return []
+
+        query_vector = vectorizer.transform([query])
+        if query_vector.nnz == 0:
+            return []
+
+        scores = cosine_similarity(query_vector, document_matrix).ravel()
+        feature_names = vectorizer.get_feature_names_out()
+        query_indices = query_vector.indices
+        matches: list[RankedMatch] = []
+
+        for (doc_id, _), score, row in zip(
+            documents, scores, document_matrix, strict=True
+        ):
+            if score <= 0:
+                continue
+
+            # Explain the match with unigram query terms present in this document.
+            # Unigrams are used here so the UI does not show awkward phrase fragments.
+            document_indices = set(row.indices)
+            term_weights = []
+            for index in query_indices:
+                term = str(feature_names[index])
+                if " " not in term and index in document_indices:
+                    contribution = float(query_vector[0, index] * row[0, index])
+                    if contribution > 0:
+                        term_weights.append((term, contribution))
+            terms = tuple(
+                term for term, _ in sorted(term_weights, key=lambda item: (-item[1], item[0]))
+            )
+            matches.append(RankedMatch(int(doc_id), float(score), terms))
+
+        return sorted(matches, key=lambda match: (-match.score, match.doc_id))
 
     def rank(self, query: str, documents: Sequence[tuple[int, str]]) -> list[tuple[int, float]]:
-        """Return [(document id, cosine score)] for documents with score > 0, best first.
-
-        ``documents`` is a list of (id, text). A query made only of stop words, or an empty
-        corpus, gives an empty list instead of an error.
-        """
-        if not query.strip() or not documents:
-            return []
-        vectorizer = TfidfVectorizer(stop_words="english", sublinear_tf=True, ngram_range=(1, 2))
-        try:
-            matrix = vectorizer.fit_transform([text for _, text in documents])
-        except ValueError:  # the corpus has no usable words
-            return []
-        query_vector = vectorizer.transform([query])
-        scores = cosine_similarity(query_vector, matrix).ravel()
-        ranked = [
-            (doc_id, float(s)) for (doc_id, _), s in zip(documents, scores, strict=True) if s > 0
-        ]
-        return sorted(ranked, key=lambda pair: (-pair[1], pair[0]))
+        """Backward-compatible ranking API returning (document id, cosine score)."""
+        return [(match.doc_id, match.score) for match in self.rank_with_terms(query, documents)]

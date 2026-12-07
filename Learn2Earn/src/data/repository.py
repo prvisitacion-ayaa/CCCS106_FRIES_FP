@@ -2,7 +2,6 @@
 
 import sqlite3
 import threading
-from dataclasses import dataclass
 from pathlib import Path
 
 from data.database import connect, initialize
@@ -20,18 +19,6 @@ from data.models import (
 _NOTE_SELECT = (
     "SELECT n.*, u.full_name AS owner_name FROM notes n JOIN users u ON u.id = n.owner_id "
 )
-
-
-@dataclass(frozen=True)
-class UserSnapshot:
-    """Raw rows of a user and their dependent records, used to undo a user deletion."""
-
-    user: tuple
-    notes: list[tuple]
-    saved: list[tuple]
-    ledger: list[tuple]
-    redemptions: list[tuple]
-    settings: list[tuple]
 
 
 class DuplicateEmailError(Exception):
@@ -80,6 +67,7 @@ def _note(row: sqlite3.Row) -> Note:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         deleted_at=row["deleted_at"],
+        keywords=row["keywords"],
     )
 
 
@@ -184,95 +172,6 @@ class Repository:
         """Enable or disable an account."""
         self._write("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
-    def update_user_profile(
-        self, user_id: int, full_name: str, course: str, year_level: str
-    ) -> None:
-        """Change the editable profile fields of an account."""
-        self._write(
-            "UPDATE users SET full_name = ?, course = ?, year_level = ? WHERE id = ?",
-            (full_name, course, year_level, user_id),
-        )
-
-    def snapshot_user(self, user_id: int) -> "UserSnapshot | None":
-        """Copy an account and everything that cascades with it, so a delete can be undone."""
-        user = self._one(
-            "SELECT id, full_name, email, password_hash, salt, course, year_level, role,"
-            " is_active, created_at FROM users WHERE id = ?",
-            (user_id,),
-        )
-        if user is None:
-            return None
-        notes = self._all(
-            "SELECT id, owner_id, title, subject, topic, course, level, description, content,"
-            " file_name, file_path, status, accuracy_score, points_awarded, reviewer_comment,"
-            " created_at, updated_at, deleted_at FROM notes WHERE owner_id = ?",
-            (user_id,),
-        )
-        saved = self._all(
-            "SELECT user_id, note_id, saved_at FROM saved_notes WHERE user_id = ?"
-            " OR note_id IN (SELECT id FROM notes WHERE owner_id = ?)",
-            (user_id, user_id),
-        )
-        ledger = self._all(
-            "SELECT id, user_id, note_id, delta, reason, created_at FROM points_ledger"
-            " WHERE user_id = ?",
-            (user_id,),
-        )
-        redemptions = self._all(
-            "SELECT id, user_id, feature_key, cost, created_at FROM redemptions WHERE user_id = ?",
-            (user_id,),
-        )
-        settings = self._all(
-            "SELECT user_id, key, value FROM settings WHERE user_id = ?", (user_id,)
-        )
-        return UserSnapshot(
-            tuple(user),
-            [tuple(r) for r in notes],
-            [tuple(r) for r in saved],
-            [tuple(r) for r in ledger],
-            [tuple(r) for r in redemptions],
-            [tuple(r) for r in settings],
-        )
-
-    def restore_user(self, snapshot: "UserSnapshot") -> None:
-        """Put back a deleted account and its records (all or nothing)."""
-        with self._lock, self._conn:
-            self._conn.execute(
-                "INSERT INTO users (id, full_name, email, password_hash, salt, course,"
-                " year_level, role, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                snapshot.user,
-            )
-            for row in snapshot.notes:
-                self._conn.execute(
-                    "INSERT INTO notes (id, owner_id, title, subject, topic, course, level,"
-                    " description, content, file_name, file_path, status, accuracy_score,"
-                    " points_awarded, reviewer_comment, created_at, updated_at, deleted_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    row,
-                )
-            for row in snapshot.saved:
-                self._conn.execute(
-                    "INSERT OR IGNORE INTO saved_notes (user_id, note_id, saved_at)"
-                    " VALUES (?, ?, ?)",
-                    row,
-                )
-            for row in snapshot.ledger:
-                self._conn.execute(
-                    "INSERT INTO points_ledger (id, user_id, note_id, delta, reason, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
-                    row,
-                )
-            for row in snapshot.redemptions:
-                self._conn.execute(
-                    "INSERT INTO redemptions (id, user_id, feature_key, cost, created_at)"
-                    " VALUES (?, ?, ?, ?, ?)",
-                    row,
-                )
-            for row in snapshot.settings:
-                self._conn.execute(
-                    "INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, ?, ?)", row
-                )
-
     def delete_user(self, user_id: int) -> None:
         """Delete an account. Its notes, saved notes, points and redemptions cascade."""
         self._write("DELETE FROM users WHERE id = ?", (user_id,))
@@ -283,7 +182,8 @@ class Repository:
         """Insert a note and return its id."""
         return self._write(
             "INSERT INTO notes (owner_id, title, subject, topic, course, level, description,"
-            " content, file_name, file_path, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " content, file_name, file_path, keywords, status)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 owner_id,
                 fields.title,
@@ -295,6 +195,7 @@ class Repository:
                 fields.content,
                 fields.file_name,
                 fields.file_path,
+                fields.keywords,
                 status,
             ),
         )
@@ -303,7 +204,7 @@ class Repository:
         """Replace the editable fields of a note."""
         self._write(
             "UPDATE notes SET title = ?, subject = ?, topic = ?, course = ?, level = ?,"
-            " description = ?, content = ?, file_name = ?, file_path = ?,"
+            " description = ?, content = ?, file_name = ?, file_path = ?, keywords = ?,"
             " updated_at = datetime('now')"
             " WHERE id = ?",
             (
@@ -316,6 +217,7 @@ class Repository:
                 fields.content,
                 fields.file_name,
                 fields.file_path,
+                fields.keywords,
                 note_id,
             ),
         )
@@ -341,7 +243,7 @@ class Repository:
             " AND (? IS NULL OR n.subject = ? COLLATE NOCASE) AND (? IS NULL OR n.level = ?)"
             " AND (? = 1 OR n.deleted_at IS NULL)"
             " AND (? IS NULL OR n.title LIKE ? ESCAPE '\\' OR n.subject LIKE ? ESCAPE '\\'"
-            " OR n.topic LIKE ? ESCAPE '\\')"
+            " OR n.topic LIKE ? ESCAPE '\\' OR n.keywords LIKE ? ESCAPE '\\')"
             " ORDER BY n.id DESC",
             (
                 owner_id,
@@ -357,7 +259,21 @@ class Repository:
                 pattern,
                 pattern,
                 pattern,
+                pattern,
             ),
+        )
+        return [_note(r) for r in rows]
+
+    def list_approved_student_notes(self) -> list[Note]:
+        """Return approved, non-deleted resources from active student accounts."""
+        rows = self._all(
+            _NOTE_SELECT
+            + "WHERE n.status = ? "
+            + "AND n.deleted_at IS NULL "
+            + "AND u.role = ? "
+            + "AND u.is_active = 1 "
+            + "ORDER BY n.id DESC",
+            ("Approved", "student"),
         )
         return [_note(r) for r in rows]
 
@@ -547,20 +463,6 @@ class Repository:
             (subject, subject),
         )
         return [ReferenceMaterial(r["id"], r["subject"], r["title"], r["body"]) for r in rows]
-
-    def restore_reference(self, reference: ReferenceMaterial) -> None:
-        """Put back a deleted reference under its old id."""
-        self._write(
-            "INSERT INTO reference_materials (id, subject, title, body) VALUES (?, ?, ?, ?)",
-            (reference.id, reference.subject, reference.title, reference.body),
-        )
-
-    def get_reference(self, reference_id: int) -> ReferenceMaterial | None:
-        """One reference by id, or None."""
-        row = self._one("SELECT * FROM reference_materials WHERE id = ?", (reference_id,))
-        if row is None:
-            return None
-        return ReferenceMaterial(row["id"], row["subject"], row["title"], row["body"])
 
     def delete_reference(self, reference_id: int) -> None:
         """Remove a reference."""

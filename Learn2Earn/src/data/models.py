@@ -44,6 +44,7 @@ class NoteFields:
     content: str = ""
     file_name: str = ""
     file_path: str = ""
+    keywords: str = ""
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,12 @@ class Note:
     created_at: str
     updated_at: str
     deleted_at: str | None
+    keywords: str = ""
+
+    @property
+    def keyword_list(self) -> list[str]:
+        """The comma-separated keywords as a clean list."""
+        return [k.strip() for k in self.keywords.split(",") if k.strip()]
 
 
 @dataclass(frozen=True)
