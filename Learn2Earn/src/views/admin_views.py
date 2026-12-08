@@ -7,10 +7,8 @@ from services.accuracy import AccuracyResult
 from viewmodels.workflow import NoteStatus, allowed_targets
 from views.base import BaseView
 from views.components import (
-    bar_row,
     card,
     confirm_dialog,
-    count_table,
     empty_state,
     fit_width,
     muted,
@@ -34,8 +32,312 @@ class AdminDashboard(BaseView):
 
     def refresh(self) -> None:
         """Redraw this screen from current state."""
+        dark = self.ctx.dark
         s = self.ctx.vm.summary.admin()
         top = max((n for _, n in s.approved_by_subject), default=0)
+
+        status_styles = {
+            "Draft": (
+                ft.Icons.DESCRIPTION_OUTLINED,
+                "#F1F5F9" if not dark else "#1E293B",
+                "#E2E8F0" if not dark else "#334155",
+                "#475569" if not dark else "#CBD5E1",
+            ),
+            "Pending": (
+                ft.Icons.ACCESS_TIME_ROUNDED,
+                "#FEF9C3" if not dark else "#3B2F12",
+                "#FDE047" if not dark else "#854D0E",
+                "#854D0E" if not dark else "#FDE047",
+            ),
+            "Approved": (
+                ft.Icons.CHECK_CIRCLE_OUTLINE,
+                "#DCFCE7" if not dark else "#133322",
+                "#22C55E" if not dark else "#166534",
+                "#166534" if not dark else "#86EFAC",
+            ),
+            "Rejected": (
+                ft.Icons.CANCEL_OUTLINED,
+                "#FEE2E2" if not dark else "#3B1818",
+                "#FECACA" if not dark else "#991B1B",
+                "#991B1B" if not dark else "#FCA5A5",
+            ),
+            "Archived": (
+                ft.Icons.INVENTORY_2_OUTLINED,
+                "#F1F5F9" if not dark else "#1E293B",
+                "#E2E8F0" if not dark else "#334155",
+                "#475569" if not dark else "#CBD5E1",
+            ),
+        }
+
+        status_rows: list[ft.Control] = []
+        for status, count in s.by_status.items():
+            icon, row_bg, badge_bg, fg = status_styles.get(
+                status,
+                (
+                    ft.Icons.CIRCLE_OUTLINED,
+                    "#F1F5F9" if not dark else "#1E293B",
+                    "#E2E8F0" if not dark else "#334155",
+                    "#475569" if not dark else "#CBD5E1",
+                ),
+            )
+            badge_text_color = ft.Colors.WHITE if (status == "Approved" and not dark) else fg
+            status_rows.append(
+                ft.Container(
+                    content=ft.Row(
+                        [
+                            ft.Row(
+                                [
+                                    ft.Icon(icon, size=19, color=fg),
+                                    ft.Text(status, size=15, weight=ft.FontWeight.W_500),
+                                ],
+                                spacing=10,
+                            ),
+                            ft.Container(
+                                content=ft.Text(
+                                    f"{count} {'note' if count == 1 else 'notes'}",
+                                    size=12,
+                                    weight=ft.FontWeight.W_600,
+                                    color=badge_text_color,
+                                ),
+                                bgcolor=badge_bg,
+                                border_radius=12,
+                                padding=ft.Padding.symmetric(horizontal=11, vertical=4),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    bgcolor=row_bg,
+                    border_radius=10,
+                    padding=ft.Padding.symmetric(horizontal=14, vertical=9),
+                    ink=True,
+                    on_click=self.ctx.guard(
+                        lambda _e, st=status: self.open_submissions_by_status(st)
+                    ),
+                )
+            )
+
+        status_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Text("Notes by Status", size=20, weight=ft.FontWeight.BOLD),
+                            ft.TextButton(
+                                "View all",
+                                icon=ft.Icons.FILTER_LIST,
+                                on_click=self.ctx.guard(
+                                    lambda _e: self.open_submissions_by_status("All")
+                                ),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    *status_rows,
+                ],
+                spacing=8,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=20,
+            height=330,
+        )
+        status_card.col = {"xs": 12, "lg": 6}
+
+        bar_color = "#65B2FF" if dark else "#1769C2"
+        bar_bg = "#253B52" if dark else "#DCEEFF"
+        subject_bars = (
+            [
+                ft.Row(
+                    [
+                        ft.Text(
+                            name,
+                            size=15,
+                            weight=ft.FontWeight.W_500,
+                            width=190,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                        ft.ProgressBar(
+                            value=(c / top) if top else 0,
+                            color=bar_color,
+                            bgcolor=bar_bg,
+                            bar_height=9,
+                            border_radius=5,
+                            expand=True,
+                        ),
+                        ft.Text(
+                            str(c),
+                            size=15,
+                            weight=ft.FontWeight.W_600,
+                            width=28,
+                            text_align=ft.TextAlign.RIGHT,
+                        ),
+                    ],
+                    spacing=12,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
+                for name, c in s.approved_by_subject
+            ]
+            if s.approved_by_subject
+            else [empty_state("No approved notes yet.")]
+        )
+        subjects_card = card(
+            ft.Column(
+                [
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Approved Resources by Subject",
+                                size=20,
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                            muted("Across the whole platform", 14),
+                        ],
+                        spacing=2,
+                    ),
+                    ft.Column(
+                        subject_bars,
+                        spacing=10,
+                        scroll=ft.ScrollMode.AUTO,
+                        expand=True,
+                    ),
+                ],
+                spacing=12,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=20,
+            height=330,
+        )
+        subjects_card.col = {"xs": 12, "lg": 6}
+
+        row_border = "#E2E8F0" if not dark else "#2D3748"
+        pill_bg = "#FEF3C7" if not dark else "#3B2F12"
+        pill_fg = "#92400E" if not dark else "#FDE047"
+        avatar_bg = "#E8F1FC" if not dark else "#1E324A"
+        avatar_fg = "#1769C2" if not dark else "#7CC0FF"
+
+        contributor_rows: list[ft.Control] = []
+        for idx, (student_name, pts) in enumerate(s.top_contributors, 1):
+            contributor_rows.append(
+                ft.Container(
+                    content=ft.Row(
+                        [
+                            ft.Row(
+                                [
+                                    ft.Text(
+                                        f"#{idx}",
+                                        size=14,
+                                        weight=ft.FontWeight.BOLD,
+                                        color="#64748B" if not dark else "#94A3B8",
+                                        width=28,
+                                    ),
+                                    ft.Container(
+                                        content=ft.Icon(
+                                            ft.Icons.PERSON_OUTLINE,
+                                            size=18,
+                                            color=avatar_fg,
+                                        ),
+                                        bgcolor=avatar_bg,
+                                        border_radius=16,
+                                        padding=6,
+                                    ),
+                                    ft.Text(
+                                        student_name,
+                                        size=15,
+                                        weight=ft.FontWeight.W_500,
+                                    ),
+                                ],
+                                spacing=10,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            ),
+                            ft.Row(
+                                [
+                                    ft.Container(
+                                        content=ft.Text(
+                                            f"+{pts} pts",
+                                            size=12,
+                                            weight=ft.FontWeight.W_600,
+                                            color=pill_fg,
+                                        ),
+                                        bgcolor=pill_bg,
+                                        border_radius=12,
+                                        padding=ft.Padding.symmetric(horizontal=10, vertical=4),
+                                    ),
+                                    ft.Text(
+                                        f"{pts} Points",
+                                        size=15,
+                                        weight=ft.FontWeight.W_600,
+                                    ),
+                                ],
+                                spacing=12,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=10),
+                    border=ft.Border.only(bottom=ft.BorderSide(1, row_border)),
+                )
+            )
+
+        contributors_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Column(
+                                [
+                                    ft.Text(
+                                        "Top Contributors",
+                                        size=20,
+                                        weight=ft.FontWeight.BOLD,
+                                    ),
+                                    muted("Learn Points earned", 14),
+                                ],
+                                spacing=2,
+                            ),
+                            ft.OutlinedButton(
+                                "Load synthetic demo data",
+                                icon=ft.Icons.SCIENCE_OUTLINED,
+                                on_click=self.ctx.guard(
+                                    lambda _e: self.ctx.show_result(
+                                        self.ctx.vm.moderation.load_demo_data()
+                                    )
+                                ),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Row(
+                        [
+                            ft.Text(
+                                "Student",
+                                size=14,
+                                weight=ft.FontWeight.W_600,
+                                color="#475569" if not dark else "#94A3B8",
+                            ),
+                            ft.Text(
+                                "Points",
+                                size=14,
+                                weight=ft.FontWeight.W_600,
+                                color="#475569" if not dark else "#94A3B8",
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    ft.Divider(height=4),
+                    *(
+                        contributor_rows
+                        if contributor_rows
+                        else [empty_state("No points have been earned yet.")]
+                    ),
+                ],
+                spacing=8,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=20,
+        )
+
         self.root.controls = [
             page_header(
                 "Admin Dashboard", "Monitor users, resources and submitted academic content."
@@ -52,34 +354,22 @@ class AdminDashboard(BaseView):
                         "Pending", str(s.pending), ft.Icons.PENDING_ACTIONS, "Awaiting review"
                     ),
                 ],
+                spacing=14,
                 run_spacing=12,
             ),
-            page_header("Notes by status"),
-            count_table(
-                ("Status", "Notes"),
-                list(s.by_status.items()),
-                on_row_click=self.open_submissions_by_status,
+            ft.ResponsiveRow(
+                [status_card, subjects_card],
+                spacing=16,
+                run_spacing=16,
             ),
-            page_header("Approved resources by subject"),
-            *(
-                [bar_row(n, c, top) for n, c in s.approved_by_subject]
-                or [empty_state("No approved notes yet.")]
-            ),
-            page_header("Top contributors", "Learn Points earned"),
-            *(
-                [count_table(("Student", "Points"), s.top_contributors)]
-                if s.top_contributors
-                else [empty_state("No points have been earned yet.")]
-            ),
-            ft.OutlinedButton(
-                "Load synthetic demo data",
-                icon=ft.Icons.SCIENCE_OUTLINED,
-                on_click=self.ctx.guard(
-                    lambda _e: self.ctx.show_result(self.ctx.vm.moderation.load_demo_data())
-                ),
+            contributors_card,
+            ft.Container(
+                content=muted("CSPC • College of Computer Studies", 13),
+                alignment=ft.Alignment(0, 0),
+                padding=ft.Padding.only(top=4),
             ),
         ]
-        
+
     def open_submissions_by_status(self, status: str) -> None:
         """Open Admin Submissions filtered to the selected status."""
         self.ctx.pending_admin_status = status
@@ -316,61 +606,266 @@ class ReferencesView(BaseView):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.subject = ft.TextField(label="Subject (must match the notes' subject)")
-        self.title = ft.TextField(label="Reference title")
-        self.body = ft.TextField(label="Reference text", multiline=True, min_lines=4, max_lines=10)
-        self.list = ft.Column(spacing=10)
-        self.root.controls = [
-            page_header(
-                "Trusted References", "Notes are compared with these texts during evaluation."
-            ),
-            self.subject,
-            self.title,
-            self.body,
-            ft.ElevatedButton("Add reference", icon=ft.Icons.ADD, on_click=ctx.guard(self.add)),
-            self.list,
-        ]
+
+        # Initialize the input fields.
+        self.subject = ft.TextField(
+            hint_text="Enter subject",
+            expand=True,
+        )
+        self.title = ft.TextField(
+            hint_text="Enter reference title",
+            expand=True,
+        )
+        self.body = ft.TextField(
+            hint_text="Paste reference text here",
+            multiline=True,
+            min_lines=5,
+            max_lines=8,
+            expand=True,
+        )
+
+        # Initialize the saved references area.
+        self.ref_count = ft.Text("0 trusted references", size=13)
+        self.list = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO)
+
         self.refresh()
 
     def add(self, _event=None) -> None:
         """Validate and add the reference."""
+
         result = self.ctx.vm.moderation.add_reference(
-            self.subject.value or "", self.title.value or "", self.body.value or ""
+            self.subject.value or "",
+            self.title.value or "",
+            self.body.value or "",
         )
-        self.subject.error_text = result.errors.get("subject")
-        self.title.error_text = result.errors.get("title")
-        self.body.error_text = result.errors.get("body")
+
+        # Show validation messages only on fields with errors.
+        self.subject.error = result.errors.get("subject") or None
+        self.title.error = result.errors.get("title") or None
+        self.body.error = result.errors.get("body") or None
+
         if result.ok:
-            self.subject.value = self.title.value = self.body.value = ""
+            self.subject.value = ""
+            self.title.value = ""
+            self.body.value = ""
+            self.refresh()
+
         self.ctx.page.update()
         self.ctx.show_result(result)
 
     def refresh(self) -> None:
         """Redraw this screen from current state."""
+
+        dark = self.ctx.dark
+        refs = self.ctx.vm.moderation.references()
+        count = len(refs)
+
+        self.ref_count.value = (
+            f"{count} trusted "
+            f"{'reference' if count == 1 else 'references'}"
+        )
+
+        # Clear a field's validation message when the user edits it.
+        def clear_error(e):
+            if e.control.error:
+                e.control.error = None
+                self.ctx.page.update()
+
+        for field in (self.subject, self.title, self.body):
+            field.on_change = clear_error
+
+        def field_group(label_text: str, field: ft.Control) -> ft.Column:
+            return ft.Column(
+                [
+                    ft.Text(
+                        label_text,
+                        size=14,
+                        weight=ft.FontWeight.W_600,
+                    ),
+                    field,
+                ],
+                spacing=6,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            )
+
+        add_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Container(
+                                content=ft.Icon(
+                                    ft.Icons.LIBRARY_BOOKS_OUTLINED,
+                                    size=20,
+                                    color="#1769C2" if not dark else "#65B2FF",
+                                ),
+                                bgcolor="#E8F1FC" if not dark else "#1E2D40",
+                                border_radius=8,
+                                padding=8,
+                            ),
+                            ft.Text(
+                                "Add Trusted Reference",
+                                size=19,
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                        ],
+                        spacing=10,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    field_group(
+                        "Subject (must match the notes' subject)",
+                        self.subject,
+                    ),
+                    field_group("Reference title", self.title),
+                    field_group("Reference text", self.body),
+                    ft.Row(
+                        [
+                            ft.ElevatedButton(
+                                "Add reference",
+                                icon=ft.Icons.ADD,
+                                bgcolor="#1769C2",
+                                color=ft.Colors.WHITE,
+                                style=ft.ButtonStyle(
+                                    shape=ft.RoundedRectangleBorder(radius=10),
+                                    padding=ft.Padding.symmetric(
+                                        horizontal=18,
+                                        vertical=12,
+                                    ),
+                                ),
+                                on_click=self.ctx.guard(self.add),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.END,
+                    ),
+                ],
+                spacing=14,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=24,
+            height=535,
+        )
+        add_card.col = {"xs": 12, "lg": 5}
+
+        row_bg = "#F8FAFC" if not dark else "#1A2230"
+        row_border = "#E2E8F0" if not dark else "#2D3748"
+        pill_bg = "#E8F1FC" if not dark else "#1E324A"
+        pill_fg = "#1769C2" if not dark else "#7CC0FF"
+
+        saved_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Container(
+                                content=ft.Icon(
+                                    ft.Icons.BOOKMARK_BORDER,
+                                    size=20,
+                                    color="#1769C2" if not dark else "#65B2FF",
+                                ),
+                                bgcolor="#E8F1FC" if not dark else "#1E2D40",
+                                border_radius=8,
+                                padding=8,
+                            ),
+                            ft.Column(
+                                [
+                                    ft.Text(
+                                        "Saved References",
+                                        size=19,
+                                        weight=ft.FontWeight.BOLD,
+                                    ),
+                                    self.ref_count,
+                                ],
+                                spacing=1,
+                            ),
+                        ],
+                        spacing=10,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    self.list,
+                ],
+                spacing=14,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=24,
+            height=535,
+        )
+        saved_card.col = {"xs": 12, "lg": 7}
+
         self.list.controls = [
-            card(
-                ft.Row(
+            ft.Container(
+                content=ft.Row(
                     [
                         ft.Column(
-                            [ft.Text(r.title, weight=ft.FontWeight.BOLD), muted(r.subject)],
+                            [
+                                ft.Text(
+                                    r.title,
+                                    size=15,
+                                    weight=ft.FontWeight.BOLD,
+                                ),
+                                ft.Container(
+                                    content=ft.Text(
+                                        r.subject,
+                                        size=12,
+                                        weight=ft.FontWeight.W_600,
+                                        color=pill_fg,
+                                    ),
+                                    bgcolor=pill_bg,
+                                    border_radius=12,
+                                    padding=ft.Padding.symmetric(
+                                        horizontal=10,
+                                        vertical=3,
+                                    ),
+                                ),
+                            ],
                             expand=True,
-                            spacing=2,
+                            spacing=6,
+                            horizontal_alignment=ft.CrossAxisAlignment.START,
                         ),
                         ft.IconButton(
                             ft.Icons.DELETE_OUTLINE,
                             tooltip="Remove reference",
                             on_click=self.ctx.guard(
                                 lambda _e, i=r.id: self.ctx.show_result(
-                                    self.ctx.vm.moderation.delete_reference(i), undo=True
+                                    self.ctx.vm.moderation.delete_reference(i),
+                                    undo=True,
                                 )
                             ),
                         ),
-                    ]
-                )
+                    ],
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                bgcolor=row_bg,
+                border=ft.Border.all(1, row_border),
+                border_radius=10,
+                padding=ft.Padding.symmetric(
+                    horizontal=16,
+                    vertical=12,
+                ),
             )
-            for r in self.ctx.vm.moderation.references()
-        ] or [empty_state("No references yet. Add one so accuracy scores can check consistency.")]
+            for r in refs
+        ] or [
+            empty_state(
+                "No references yet. Add one so accuracy scores can check consistency."
+            )
+        ]
 
+        self.root.controls = [
+            page_header(
+                "Trusted References",
+                "Notes are compared with these texts during evaluation.",
+            ),
+            ft.ResponsiveRow(
+                [add_card, saved_card],
+                spacing=18,
+                run_spacing=18,
+            ),
+            ft.Container(
+                content=muted("CSPC • College of Computer Studies", 13),
+                alignment=ft.Alignment(0, 0),
+                padding=ft.Padding.only(top=4),
+            ),
+        ]
 
 class ActivityView(BaseView):
     """Recent platform activity."""
@@ -383,28 +878,43 @@ class ActivityView(BaseView):
 
     def refresh(self) -> None:
         """Redraw this screen from current state."""
+        activities = self.ctx.vm.moderation.activity()
+
         self.root.controls = [
-            page_header("Activity", "Recent activity within the platform."),
+            page_header(
+                "Activity",
+                "Recent activity within the platform.",
+            ),
             *(
                 [
                     card(
                         ft.Row(
                             [
-                                ft.Icon(ft.Icons.HISTORY, color=ft.Colors.PRIMARY),
+                                ft.Icon(
+                                    ft.Icons.HISTORY,
+                                    color=ft.Colors.PRIMARY,
+                                ),
                                 ft.Column(
                                     [
-                                        ft.Text(a.action, weight=ft.FontWeight.BOLD),
-                                        muted(f"{a.actor_name}: {a.detail}"),
+                                        ft.Text(
+                                            activity.action,
+                                            weight=ft.FontWeight.BOLD,
+                                        ),
+                                        muted(
+                                            f"{activity.actor_name}: "
+                                            f"{activity.detail}"
+                                        ),
                                     ],
                                     expand=True,
                                     spacing=2,
                                 ),
-                                muted(a.created_at),
+                                muted(activity.created_at),
                             ]
                         )
                     )
-                    for a in self.ctx.vm.moderation.activity()
+                    for activity in activities
                 ]
                 or [empty_state("No activity yet.")]
             ),
         ]
+
