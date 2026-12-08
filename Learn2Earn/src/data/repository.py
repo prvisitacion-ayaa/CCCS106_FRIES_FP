@@ -45,7 +45,11 @@ def _user(row: sqlite3.Row) -> User:
         role=row["role"],
         is_active=bool(row["is_active"]),
         created_at=row["created_at"],
-        profile_picture=row["profile_picture"] or "",
+        profile_picture=(
+            row["profile_picture"]
+            if "profile_picture" in row.keys()
+            else ""
+        ) or "",
     )
 
 

@@ -307,34 +307,153 @@ class AccuracyView(BaseView):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.selected: set[int] = set()
-        self.picker = ft.Column(spacing=2)
+        self.available_count = muted("0 notes available", 13)
+        self.picker = ft.Column(spacing=10)
         self.results = ft.Column(spacing=10)
+
+        evaluation_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Container(
+                                content=ft.Icon(
+                                    ft.Icons.FACT_CHECK_OUTLINED,
+                                    size=20,
+                                    color="#1769C2" if not ctx.dark else "#65B2FF",
+                                ),
+                                bgcolor="#E8F1FC" if not ctx.dark else "#1E2D40",
+                                border_radius=8,
+                                padding=8,
+                            ),
+                            ft.Column(
+                                [
+                                    ft.Text(
+                                        "Available Notes for Evaluation",
+                                        size=18,
+                                        weight=ft.FontWeight.BOLD,
+                                    ),
+                                    self.available_count,
+                                ],
+                                spacing=1,
+                            ),
+                        ],
+                        spacing=12,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    self.picker,
+                    ft.Divider(height=12),
+                    ft.Row(
+                        [
+                            ft.Container(
+                                content=muted(ctx.vm.accuracy.disclaimer, 13),
+                                expand=True,
+                            ),
+                            ft.ElevatedButton(
+                                "Evaluate selected",
+                                icon=ft.Icons.FACT_CHECK,
+                                bgcolor="#1769C2",
+                                color=ft.Colors.WHITE,
+                                style=ft.ButtonStyle(
+                                    shape=ft.RoundedRectangleBorder(radius=10),
+                                    padding=ft.Padding.symmetric(horizontal=18, vertical=12),
+                                ),
+                                on_click=ctx.guard(self.evaluate),
+                            ),
+                        ],
+                        spacing=16,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                ],
+                spacing=14,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=24,
+        )
+
         self.root.controls = [
             page_header(
                 "Note Accuracy Evaluation",
                 "Select notes of the same subject to score and rank them against trusted references.",
             ),
-            self.picker,
-            ft.ElevatedButton(
-                "Evaluate selected", icon=ft.Icons.FACT_CHECK, on_click=ctx.guard(self.evaluate)
-            ),
+            evaluation_card,
             self.results,
-            muted(ctx.vm.accuracy.disclaimer),
+            ft.Container(
+                content=muted("CSPC • College of Computer Studies", 13),
+                alignment=ft.Alignment(0, 0),
+                padding=ft.Padding.only(top=4),
+            ),
         ]
         self.refresh()
 
     def refresh(self) -> None:
         """Redraw this screen from current state."""
+        dark = self.ctx.dark
         notes = self.ctx.vm.accuracy.comparable_notes()
         self.selected &= {n.id for n in notes}
-        self.picker.controls = [
-            ft.Checkbox(
-                label=f"{n.title}  ({n.subject})",
+        count = len(notes)
+        self.available_count.value = f"{count} {'note' if count == 1 else 'notes'} available"
+
+        row_bg = "#F8FAFC" if not dark else "#1A2230"
+        row_border = "#E2E8F0" if not dark else "#2D3748"
+        pill_bg = "#E8F1FC" if not dark else "#1E324A"
+        pill_fg = "#1769C2" if not dark else "#7CC0FF"
+
+        rows: list[ft.Control] = []
+        for n in notes:
+            cb = ft.Checkbox(
                 value=n.id in self.selected,
                 on_change=lambda e, i=n.id: self._toggle(i, e.control.value),
             )
-            for n in notes
-        ] or [empty_state("No approved notes are available to evaluate yet.")]
+
+            def _row_click(_e, i=n.id, box=cb):
+                box.value = not box.value
+                self._toggle(i, bool(box.value))
+                self.ctx.page.update()
+
+            rows.append(
+                ft.Container(
+                    content=ft.Row(
+                        [
+                            ft.Row(
+                                [
+                                    cb,
+                                    ft.Text(
+                                        n.title,
+                                        size=15,
+                                        weight=ft.FontWeight.W_500,
+                                        expand=True,
+                                    ),
+                                ],
+                                spacing=10,
+                                expand=True,
+                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            ),
+                            ft.Container(
+                                content=ft.Text(
+                                    n.subject,
+                                    size=13,
+                                    weight=ft.FontWeight.W_600,
+                                    color=pill_fg,
+                                ),
+                                bgcolor=pill_bg,
+                                border_radius=12,
+                                padding=ft.Padding.symmetric(horizontal=12, vertical=5),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    bgcolor=row_bg,
+                    border=ft.Border.all(1, row_border),
+                    border_radius=10,
+                    padding=ft.Padding.symmetric(horizontal=14, vertical=8),
+                    ink=True,
+                    on_click=_row_click,
+                )
+            )
+
+        self.picker.controls = rows or [empty_state("No approved notes are available to evaluate yet.")]
 
     def _toggle(self, note_id: int, checked: bool) -> None:
         (self.selected.add if checked else self.selected.discard)(note_id)
