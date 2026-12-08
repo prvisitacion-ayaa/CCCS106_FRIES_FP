@@ -125,7 +125,6 @@ def initialize(conn: sqlite3.Connection) -> None:
 
         # Add file_path to older databases that do not have it.
         if "file_path" not in columns:
-<<<<<<< HEAD
             conn.execute(
                 "ALTER TABLE notes ADD COLUMN file_path TEXT NOT NULL DEFAULT ''"
             )
@@ -135,16 +134,3 @@ def initialize(conn: sqlite3.Connection) -> None:
             conn.execute(
                 "ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''"
             )
-=======
-            conn.execute("ALTER TABLE notes ADD COLUMN file_path TEXT NOT NULL DEFAULT ''")
-            
-        if "keywords" not in columns:
-            conn.execute("ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''")
-            
-        # Add profile picture support for existing accounts.
-        user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
-        if "profile_picture" not in user_columns:
-            conn.execute(
-                "ALTER TABLE users ADD COLUMN profile_picture TEXT NOT NULL DEFAULT ''"
-            )
->>>>>>> 38b18da168a356d9aa365e09acca6582413b6961ce36dc3287e82e297d3eecbe
