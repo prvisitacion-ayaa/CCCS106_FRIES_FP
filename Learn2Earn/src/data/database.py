@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS notes (
     content          TEXT NOT NULL DEFAULT '',
     file_name        TEXT NOT NULL DEFAULT '',
     file_path        TEXT NOT NULL DEFAULT '',
+    keywords         TEXT NOT NULL DEFAULT '',
     status           TEXT NOT NULL DEFAULT 'Draft'
         CHECK (status IN ('Draft', 'Pending', 'Approved', 'Rejected', 'Archived')),
     accuracy_score   REAL,
@@ -112,10 +113,24 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 
 def initialize(conn: sqlite3.Connection) -> None:
-    """Create all tables on first run. Safe to call on every start."""
+    """Create all tables on first run and apply database migrations safely."""
     with conn:
         conn.executescript(SCHEMA)
-        # Databases created by version 1.0.0 have no notes.file_path column yet.
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(notes)")}
+
+        # Get the existing columns in the notes table.
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(notes)")
+        }
+
+        # Add file_path to older databases that do not have it.
         if "file_path" not in columns:
-            conn.execute("ALTER TABLE notes ADD COLUMN file_path TEXT NOT NULL DEFAULT ''")
+            conn.execute(
+                "ALTER TABLE notes ADD COLUMN file_path TEXT NOT NULL DEFAULT ''"
+            )
+
+        # Add keywords to older databases that do not have it.
+        if "keywords" not in columns:
+            conn.execute(
+                "ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''"
+            )

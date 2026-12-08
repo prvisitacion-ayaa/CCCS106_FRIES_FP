@@ -103,7 +103,7 @@ class AuthViewModel:
         # Check whether the email exists.
         if found is None:
             return Result.failure(
-                "Email address not found.",
+                "Incorrect email or password.",
                 {"email": "This email is not registered."}
             )
 
@@ -114,10 +114,9 @@ class AuthViewModel:
             found.salt
         ):
             return Result.failure(
-                "Incorrect password.",
+                "Incorrect email or password.",
                 {"password": "Your password is incorrect."}
             )
-
         # Check whether the account is active.
         if not found.user.is_active:
             return Result.failure(

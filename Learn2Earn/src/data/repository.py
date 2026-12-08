@@ -80,23 +80,126 @@ def _like(text: str | None) -> str | None:
 
 
 class Repository:
-    """CRUD access to every table. Views and ViewModels never see SQL."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection):
+        """Initialize the repository with an existing SQLite connection."""
         self._conn = conn
         self._lock = threading.RLock()
 
     @classmethod
     def open(cls, path: str | Path) -> "Repository":
-        """Open (and create on first run) the database at ``path``."""
-        conn = connect(path)
+        """Open a database, initialize its schema, and return a repository."""
+        db_path = Path(path)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        conn = connect(db_path)
         initialize(conn)
+
         return cls(conn)
 
     def close(self) -> None:
         """Close the database connection."""
         with self._lock:
             self._conn.close()
+    
+    def delete_user(self, user_id: int) -> None:
+        """Delete an account."""
+        self._write("DELETE FROM users WHERE id = ?", (user_id,))
+
+    def snapshot_user(self, user_id: int) -> dict:
+        """Capture an account and related records before deletion."""
+        with self._lock:
+            user = self._conn.execute(
+                "SELECT * FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+
+            if user is None:
+                return {}
+
+            notes = self._conn.execute(
+                "SELECT * FROM notes WHERE owner_id = ?", (user_id,)
+            ).fetchall()
+
+            note_ids = [row["id"] for row in notes]
+
+            if note_ids:
+                placeholders = ",".join("?" for _ in note_ids)
+
+                query = (
+                    "SELECT * FROM saved_notes WHERE user_id = ? "
+                    f"OR note_id IN ({placeholders})"
+                )
+
+                saved_notes = self._conn.execute(
+                    query,
+                    (user_id, *note_ids),
+                ).fetchall()
+            else:
+                saved_notes = self._conn.execute(
+                    "SELECT * FROM saved_notes WHERE user_id = ?", (user_id,)
+                ).fetchall()
+
+            return {
+                "user": dict(user),
+                "notes": [dict(row) for row in notes],
+                "saved_notes": [dict(row) for row in saved_notes],
+                "points_ledger": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM points_ledger WHERE user_id = ?",
+                        (user_id,),
+                    ).fetchall()
+                ],
+                "redemptions": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM redemptions WHERE user_id = ?",
+                        (user_id,),
+                    ).fetchall()
+                ],
+                "password_resets": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM password_resets WHERE user_id = ?",
+                        (user_id,),
+                    ).fetchall()
+                ],
+                "activity_log": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM activity_log WHERE actor_id = ?",
+                        (user_id,),
+                    ).fetchall()
+                ],
+            }
+
+    def restore_user(self, snapshot: dict) -> None:
+        """Restore an account and its related records."""
+        if not snapshot or "user" not in snapshot:
+            return
+
+        def insert_rows(table: str, rows: list[dict]) -> None:
+            for row in rows:
+                columns = list(row.keys())
+                column_names = ", ".join(columns)
+                placeholders = ", ".join("?" for _ in columns)
+                sql = (
+                    f"INSERT OR REPLACE INTO {table} "
+                    f"({column_names}) VALUES ({placeholders})"
+                )
+                self._conn.execute(
+                    sql, tuple(row[column] for column in columns)
+                )
+
+        with self._lock, self._conn:
+            insert_rows("users", [snapshot["user"]])
+            insert_rows("notes", snapshot["notes"])
+            insert_rows("saved_notes", snapshot["saved_notes"])
+            insert_rows("points_ledger", snapshot["points_ledger"])
+            insert_rows("redemptions", snapshot["redemptions"])
+            insert_rows("password_resets", snapshot["password_resets"])
+
+            for row in snapshot["activity_log"]:
+                self._conn.execute(
+                    "UPDATE activity_log SET actor_id = ? WHERE id = ?",
+                    (row["actor_id"], row["id"]),
+                )
 
     # ---- low-level helpers -------------------------------------------------
 
@@ -144,6 +247,15 @@ class Repository:
             return None
         return Credentials(_user(row), row["password_hash"], row["salt"])
 
+    def update_user_profile(
+        self, user_id: int, full_name: str, course: str, year_level: str
+    ) -> None:
+        """Update a user's profile information."""
+        self._write(
+            "UPDATE users SET full_name = ?, course = ?, year_level = ? WHERE id = ?",
+            (full_name, course, year_level, user_id),
+        )
+
     def get_user(self, user_id: int) -> User | None:
         """Return one account by id, or None."""
         row = self._one("SELECT * FROM users WHERE id = ?", (user_id,))
@@ -175,6 +287,107 @@ class Repository:
     def delete_user(self, user_id: int) -> None:
         """Delete an account. Its notes, saved notes, points and redemptions cascade."""
         self._write("DELETE FROM users WHERE id = ?", (user_id,))
+
+    def snapshot_user(self, user_id: int) -> dict:
+        """Capture an account and its related records before deletion."""
+        with self._lock:
+            user = self._conn.execute(
+                "SELECT * FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+
+            if user is None:
+                return {}
+
+            notes = self._conn.execute(
+                "SELECT * FROM notes WHERE owner_id = ?", (user_id,)
+            ).fetchall()
+
+            note_ids = [row["id"] for row in notes]
+
+            if note_ids:
+                placeholders = ",".join("?" for _ in note_ids)
+                query = (
+                    "SELECT * FROM saved_notes WHERE user_id = ? "
+                    f"OR note_id IN ({placeholders})"
+                )
+
+                saved_notes = self._conn.execute(
+                    query,
+                    (user_id, *note_ids),
+                ).fetchall()
+            else:
+                saved_notes = self._conn.execute(
+                    "SELECT * FROM saved_notes WHERE user_id = ?", (user_id,)
+                ).fetchall()
+
+            return {
+                "user": dict(user),
+                "notes": [dict(row) for row in notes],
+                "saved_notes": [dict(row) for row in saved_notes],
+                "points_ledger": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM points_ledger WHERE user_id = ?", (user_id,)
+                    ).fetchall()
+                ],
+                "redemptions": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM redemptions WHERE user_id = ?", (user_id,)
+                    ).fetchall()
+                ],
+                "password_resets": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM password_resets WHERE user_id = ?", (user_id,)
+                    ).fetchall()
+                ],
+                "activity_log": [
+                    dict(row) for row in self._conn.execute(
+                        "SELECT * FROM activity_log WHERE actor_id = ?", (user_id,)
+                    ).fetchall()
+                ],
+            }
+
+
+   
+    def restore_user(self, snapshot: dict) -> None:
+        """Restore an account and its related records from a snapshot."""
+        if not snapshot or "user" not in snapshot:
+            return
+
+        def insert_rows(table: str, rows: list[dict]) -> None:
+            """Insert saved rows back into their original tables."""
+            for row in rows:
+                columns = list(row.keys())
+                column_names = ", ".join(columns)
+                placeholders = ", ".join("?" for _ in columns)
+
+                sql = (
+                    f"INSERT OR REPLACE INTO {table} "
+                    f"({column_names}) VALUES ({placeholders})"
+                )
+
+                self._conn.execute(
+                    sql,
+                    tuple(row[column] for column in columns),
+                )
+
+        with self._lock, self._conn:
+            # Restore the user first because other tables depend on it.
+            insert_rows("users", [snapshot["user"]])
+
+            # Restore the user's related records.
+            insert_rows("notes", snapshot["notes"])
+            insert_rows("saved_notes", snapshot["saved_notes"])
+            insert_rows("points_ledger", snapshot["points_ledger"])
+            insert_rows("redemptions", snapshot["redemptions"])
+            insert_rows("password_resets", snapshot["password_resets"])
+
+            # Restore the original activity-log actor IDs.
+            for row in snapshot["activity_log"]:
+                self._conn.execute(
+                    "UPDATE activity_log SET actor_id = ? WHERE id = ?",
+                    (row["actor_id"], row["id"]),
+                )
+
 
     # ---- notes -------------------------------------------------------------
 
@@ -467,6 +680,28 @@ class Repository:
     def delete_reference(self, reference_id: int) -> None:
         """Remove a reference."""
         self._write("DELETE FROM reference_materials WHERE id = ?", (reference_id,))
+
+    def get_reference(self, reference_id: int) -> ReferenceMaterial | None:
+        """Return one reference material by ID."""
+        row = self._one(
+            "SELECT * FROM reference_materials WHERE id = ?",
+            (reference_id,),
+        )
+        if row is None:
+            return None
+
+        return ReferenceMaterial(
+            row["id"], row["subject"], row["title"], row["body"]
+        )
+
+
+    def restore_reference(self, reference: ReferenceMaterial) -> None:
+        """Restore a deleted reference using its original ID."""
+        self._write(
+            "INSERT OR REPLACE INTO reference_materials "
+            "(id, subject, title, body) VALUES (?, ?, ?, ?)",
+            (reference.id, reference.subject, reference.title, reference.body),
+        )
 
     # ---- password reset codes ---------------------------------------------
 
