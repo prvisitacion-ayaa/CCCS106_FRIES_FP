@@ -38,3 +38,9 @@ def database_path() -> Path:
 def log_path() -> Path:
     """Path of the application log file."""
     return user_data_dir() / "learn2earn.log"
+
+def profile_pictures_dir() -> Path:
+    """Folder containing users' profile pictures."""
+    folder = user_data_dir() / "profile_pictures"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder

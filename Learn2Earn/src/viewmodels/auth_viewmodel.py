@@ -220,3 +220,14 @@ class AuthViewModel:
         self._store.current_user = self._repo.get_user(user.id)
         self._store.notify("users", "points")
         return Result.success("Profile updated.")
+    
+    def update_profile_picture(self, picture_path: str) -> Result:
+        """Change the logged-in user's profile picture."""
+        user = self._store.current_user
+        if user is None:
+            return Result.failure("Please log in again.")
+
+        self._repo.update_profile_picture(user.id, picture_path)
+        self._store.current_user = self._repo.get_user(user.id)
+        self._store.notify("users")
+        return Result.success("Profile picture updated.")

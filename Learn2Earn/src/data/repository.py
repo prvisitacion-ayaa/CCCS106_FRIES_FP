@@ -43,6 +43,7 @@ def _user(row: sqlite3.Row) -> User:
         role=row["role"],
         is_active=bool(row["is_active"]),
         created_at=row["created_at"],
+        profile_picture=row["profile_picture"] or "",
     )
 
 
@@ -172,6 +173,26 @@ class Repository:
         """Enable or disable an account."""
         self._write("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
+    def update_user_profile(
+        self,
+        user_id: int,
+        full_name: str,
+        course: str,
+        year_level: str,
+    ) -> None:
+        """Update a user's name, course and year level."""
+        self._write(
+            "UPDATE users SET full_name = ?, course = ?, year_level = ? WHERE id = ?",
+            (full_name, course, year_level, user_id),
+        )
+    
+    def update_profile_picture(self, user_id: int, picture_path: str) -> None:
+        """Save the profile picture path for a user."""
+        self._write(
+            "UPDATE users SET profile_picture = ? WHERE id = ?",
+            (picture_path, user_id),
+        )
+    
     def delete_user(self, user_id: int) -> None:
         """Delete an account. Its notes, saved notes, points and redemptions cascade."""
         self._write("DELETE FROM users WHERE id = ?", (user_id,))

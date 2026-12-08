@@ -123,3 +123,10 @@ def initialize(conn: sqlite3.Connection) -> None:
             
         if "keywords" not in columns:
             conn.execute("ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''")
+            
+        # Add profile picture support for existing accounts.
+        user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+        if "profile_picture" not in user_columns:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN profile_picture TEXT NOT NULL DEFAULT ''"
+            )

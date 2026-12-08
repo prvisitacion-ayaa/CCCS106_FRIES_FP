@@ -1,6 +1,7 @@
 """Objects shared by all views: the page, the ViewModels, toasts, progress and error guard."""
 
 import functools
+import inspect
 import logging
 from collections.abc import Callable
 
@@ -62,7 +63,24 @@ class ViewContext:
         self.page.update()
 
     def guard(self, handler: Callable) -> Callable:
-        """Wrap an event handler: log any unexpected error and show a friendly message."""
+        """Wrap an event handler and handle errors for sync and async handlers."""
+
+        if inspect.iscoroutinefunction(handler):
+
+            @functools.wraps(handler)
+            async def async_wrapper(*args, **kwargs):
+                try:
+                    return await handler(*args, **kwargs)
+                except Exception:
+                    log.exception("Unhandled error in %s", handler.__name__)
+                    self.progress.visible = False
+                    self.toast(
+                        "Something went wrong. The details were saved to the log file.",
+                        True,
+                    )
+                    return None
+
+            return async_wrapper
 
         @functools.wraps(handler)
         def wrapper(*args, **kwargs):
@@ -71,7 +89,10 @@ class ViewContext:
             except Exception:
                 log.exception("Unhandled error in %s", handler.__name__)
                 self.progress.visible = False
-                self.toast("Something went wrong. The details were saved to the log file.", True)
+                self.toast(
+                    "Something went wrong. The details were saved to the log file.",
+                    True,
+                )
                 return None
 
         return wrapper
