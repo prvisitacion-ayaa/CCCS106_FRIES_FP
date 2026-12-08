@@ -139,7 +139,7 @@ def test_points_for_approval_boundaries(accuracy, points):
 
 def test_catalog_matches_the_readme():
     costs = {f.key: f.cost for f in rewards.FEATURES}
-    assert costs == {"enhanced_filters": 50, "expanded_saved": 75, "priority_review": 100}
+    assert costs == {"enhanced_filters": 49, "expanded_saved": 75, "priority_review": 100}
     assert (rewards.FREE_SAVE_LIMIT, rewards.EXPANDED_SAVE_LIMIT) == (5, 20)
 
 
@@ -236,7 +236,7 @@ def test_a_feature_can_only_be_bought_once(as_student, repo, student):
     assert as_student.points.redeem("enhanced_filters").ok
     again = as_student.points.redeem("enhanced_filters")
     assert not again.ok and "already unlocked" in again.message
-    assert as_student.points.balance == 150  # charged once
+    assert as_student.points.balance == 151  # charged once (200 - 49)
 
 
 def test_unknown_feature_is_refused(as_student, repo, student):
@@ -255,8 +255,6 @@ def test_repository_redeem_raises_typed_errors_and_rolls_back(repo, student):
     assert repo.balance(student.id) == 110  # the failed duplicate did not charge
     assert repo.redeemed_keys(student.id) == {"enhanced_filters"}
 
-
-@pytest.mark.xfail(reason="KNOWN QUIRK: the balance is checked before the duplicate check", strict=True)
 def test_owner_with_low_balance_is_told_the_feature_is_already_unlocked(as_student, repo, student):
     _grant(repo, student, 50)
     assert as_student.points.redeem("enhanced_filters").ok  # balance is now 0

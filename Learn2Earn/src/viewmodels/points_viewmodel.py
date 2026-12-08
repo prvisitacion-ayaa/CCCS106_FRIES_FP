@@ -27,20 +27,49 @@ class PointsViewModel:
         """Keys of the premium features the student owns."""
         return self._repo.redeemed_keys(self._store.current_user.id)
 
-    def redeem(self, feature_key: str) -> Result:
-        """Spend points on a premium feature."""
+    def subscriptions(self) -> list[dict]:
+        """Return the student's currently active premium subscriptions."""
+        return self._repo.active_redemptions(self._store.current_user.id)
+
+    def redeem(
+        self,
+        feature_key: str,
+        duration: str = rewards.DEFAULT_DURATION,
+    ) -> Result:
+        """Spend points on a premium feature subscription."""
         feature = rewards.feature_by_key(feature_key)
         if feature is None:
             return Result.failure("That feature does not exist.")
-        user = self._store.current_user
+
         try:
-            self._repo.redeem(user.id, feature.key, feature.cost, feature.name)
+            cost = feature.price_for(duration)
+        except ValueError:
+            return Result.failure("That subscription duration is invalid.")
+
+        user = self._store.current_user
+
+        try:
+            self._repo.redeem(
+                user.id,
+                feature.key,
+                cost,
+                feature.name,
+                duration,
+            )
         except AlreadyRedeemedError:
-            return Result.failure(f"{feature.name} is already unlocked.")
+            return Result.failure(f"{feature.name} is already unlocked and currently active.")
         except InsufficientPointsError:
             return Result.failure(
-                f"You need {feature.cost} Learn Points for {feature.name}. You have {self.balance}."
+                f"You need {cost} Learn Points for {feature.name}. "
+                f"You have {self.balance}."
             )
-        self._repo.log_activity(user.id, "Feature unlocked", feature.name)
+
+        self._repo.log_activity(
+            user.id,
+            "Feature unlocked",
+            f"{feature.name} subscription ({duration})",
+        )
         self._store.notify("points")
-        return Result.success(f"{feature.name} unlocked.")
+        return Result.success(
+            f"{feature.name} activated for {dict(rewards.DURATIONS)[duration]}."
+        )

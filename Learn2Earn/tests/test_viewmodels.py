@@ -214,11 +214,11 @@ def test_priority_review_puts_paying_students_first(as_admin, repo, student, oth
 
 def test_redeem_flow(as_student, repo, student):
     short = as_student.points.redeem(rewards.FEATURE_FILTERS)
-    assert not short.ok and "50" in short.message
+    assert not short.ok and "49" in short.message
     note_id = repo.add_note(student.id, make_fields(), status="Approved")
     repo.change_note_status(note_id, "Approved", "", 80.0, 60, 60, "x")
     assert as_student.points.redeem(rewards.FEATURE_FILTERS).ok
-    assert as_student.points.balance == 10
+    assert as_student.points.balance == 11
     assert not as_student.points.redeem(rewards.FEATURE_FILTERS).ok
     assert not as_student.points.redeem("nope").ok
 

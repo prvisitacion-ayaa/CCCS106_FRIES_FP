@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     salt          TEXT NOT NULL,
     course        TEXT NOT NULL DEFAULT '',
     year_level    TEXT NOT NULL DEFAULT '',
+    profile_picture TEXT NOT NULL DEFAULT '',
     role          TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
     is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
@@ -61,8 +62,10 @@ CREATE TABLE IF NOT EXISTS redemptions (
     user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     feature_key TEXT NOT NULL,
     cost        INTEGER NOT NULL,
-    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
-    UNIQUE (user_id, feature_key)
+    duration    TEXT NOT NULL DEFAULT 'legacy',
+    redeemed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS reference_materials (
@@ -133,4 +136,96 @@ def initialize(conn: sqlite3.Connection) -> None:
         if "keywords" not in columns:
             conn.execute(
                 "ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''"
+            )
+            
+        # Add profile_picture to older users tables.
+        user_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(users)")
+        }
+
+        if "profile_picture" not in user_columns:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN profile_picture TEXT NOT NULL DEFAULT ''"
+            )
+        
+        # Migrate old redemptions to support time-based subscriptions.
+        redemption_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(redemptions)")
+        }
+
+        redemption_indexes = conn.execute(
+            "PRAGMA index_list(redemptions)"
+        ).fetchall()
+
+        has_old_unique_constraint = False
+
+        for index in redemption_indexes:
+            if index["unique"]:
+                index_columns = [
+                    row["name"]
+                    for row in conn.execute(
+                        f"PRAGMA index_info('{index['name']}')"
+                    )
+                ]
+
+                if index_columns == ["user_id", "feature_key"]:
+                    has_old_unique_constraint = True
+                    break
+
+        required_columns = {
+            "duration",
+            "redeemed_at",
+            "expires_at",
+        }
+
+        if (
+            not required_columns.issubset(redemption_columns)
+            or has_old_unique_constraint
+        ):
+            duration_expr = (
+                "duration"
+                if "duration" in redemption_columns
+                else "'legacy'"
+            )
+            redeemed_expr = (
+                "redeemed_at"
+                if "redeemed_at" in redemption_columns
+                else "created_at"
+            )
+            expires_expr = (
+                "expires_at"
+                if "expires_at" in redemption_columns
+                else "NULL"
+            )
+
+            conn.execute("""
+                CREATE TABLE redemptions_new (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                    feature_key TEXT NOT NULL,
+                    cost        INTEGER NOT NULL,
+                    duration    TEXT NOT NULL DEFAULT 'legacy',
+                    redeemed_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    expires_at  TEXT,
+                    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+            """)
+
+            conn.execute(f"""
+                INSERT INTO redemptions_new (
+                    id, user_id, feature_key, cost,
+                    duration, redeemed_at, expires_at, created_at
+                )
+                SELECT
+                    id, user_id, feature_key, cost,
+                    {duration_expr}, {redeemed_expr},
+                    {expires_expr}, created_at
+                FROM redemptions
+            """)
+
+            conn.execute("DROP TABLE redemptions")
+            conn.execute(
+                "ALTER TABLE redemptions_new RENAME TO redemptions"
             )

@@ -3,6 +3,8 @@
 import sqlite3
 import threading
 from pathlib import Path
+import calendar
+from datetime import datetime, timedelta, timezone
 
 from data.database import connect, initialize
 from data.models import (
@@ -645,38 +647,125 @@ class Repository:
             for r in rows
         ]
 
-    def redeem(self, user_id: int, feature_key: str, cost: int, label: str) -> None:
-        """Spend points on a premium feature atomically.
+    def redeem(
+        self,
+        user_id: int,
+        feature_key: str,
+        cost: int,
+        label: str,
+        duration: str = "1_week",
+    ) -> None:
+        """Spend points on a premium subscription atomically.
 
-        Raises InsufficientPointsError or AlreadyRedeemedError; nothing is saved in that case.
+        Legacy unlocks remain permanent. New subscriptions can be purchased
+        again after their previous subscription expires.
         """
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        redeemed_at = now.strftime("%Y-%m-%d %H:%M:%S")
+
+        # Calculate the subscription expiration.
+        if duration == "1_week":
+            expires = now + timedelta(days=7)
+        else:
+            month_counts = {
+                "1_month": 1,
+                "3_months": 3,
+                "6_months": 6,
+                "1_year": 12,
+            }
+
+            if duration not in month_counts:
+                raise ValueError(f"Unknown subscription duration: {duration}")
+
+            months = month_counts[duration]
+            month_index = now.month - 1 + months
+            year = now.year + month_index // 12
+            month = month_index % 12 + 1
+            day = min(now.day, calendar.monthrange(year, month)[1])
+
+            expires = now.replace(year=year, month=month, day=day)
+
+        expires_at = expires.strftime("%Y-%m-%d %H:%M:%S")
+
         with self._lock, self._conn:
+            # Prevent another purchase while the feature is still active.
+            existing = self._conn.execute(
+                """
+                SELECT id FROM redemptions
+                WHERE user_id = ?
+                  AND feature_key = ?
+                  AND (expires_at IS NULL OR expires_at > datetime('now'))
+                LIMIT 1
+                """,
+                (user_id, feature_key),
+            ).fetchone()
+
+            if existing:
+                raise AlreadyRedeemedError(feature_key)
+
             balance = self._conn.execute(
-                "SELECT COALESCE(SUM(delta), 0) FROM points_ledger WHERE user_id = ?", (user_id,)
+                "SELECT COALESCE(SUM(delta), 0) FROM points_ledger WHERE user_id = ?",
+                (user_id,),
             ).fetchone()[0]
+
             if balance < cost:
                 raise InsufficientPointsError(feature_key)
-            try:
-                self._conn.execute(
-                    "INSERT INTO redemptions (user_id, feature_key, cost) VALUES (?, ?, ?)",
-                    (user_id, feature_key, cost),
+
+            self._conn.execute(
+                """
+                INSERT INTO redemptions (
+                    user_id, feature_key, cost, duration,
+                    redeemed_at, expires_at
                 )
-            except sqlite3.IntegrityError as exc:
-                raise AlreadyRedeemedError(feature_key) from exc
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, feature_key, cost, duration, redeemed_at, expires_at),
+            )
+
             self._conn.execute(
                 "INSERT INTO points_ledger (user_id, delta, reason) VALUES (?, ?, ?)",
-                (user_id, -cost, f"Redeemed: {label}"),
+                (user_id, -cost, f"Redeemed: {label} ({duration})"),
             )
 
     def redeemed_keys(self, user_id: int) -> set[str]:
-        """Feature keys the user has unlocked."""
-        rows = self._all("SELECT feature_key FROM redemptions WHERE user_id = ?", (user_id,))
+        """Return feature keys that are currently active."""
+        rows = self._all(
+            """
+            SELECT DISTINCT feature_key
+            FROM redemptions
+            WHERE user_id = ?
+              AND (expires_at IS NULL OR expires_at > datetime('now'))
+            """,
+            (user_id,),
+        )
         return {r["feature_key"] for r in rows}
 
     def owners_with_feature(self, feature_key: str) -> set[int]:
-        """User ids that unlocked a feature."""
-        rows = self._all("SELECT user_id FROM redemptions WHERE feature_key = ?", (feature_key,))
+        """Return user IDs that currently have an active feature."""
+        rows = self._all(
+            """
+            SELECT DISTINCT user_id
+            FROM redemptions
+            WHERE feature_key = ?
+              AND (expires_at IS NULL OR expires_at > datetime('now'))
+            """,
+            (feature_key,),
+        )
         return {r["user_id"] for r in rows}
+
+    def active_redemptions(self, user_id: int) -> list[dict]:
+        """Return the user's currently active premium redemptions."""
+        rows = self._all(
+            """
+            SELECT feature_key, duration, redeemed_at, expires_at
+            FROM redemptions
+            WHERE user_id = ?
+              AND (expires_at IS NULL OR expires_at > datetime('now'))
+            ORDER BY id DESC
+            """,
+            (user_id,),
+        )
+        return [dict(row) for row in rows]
 
     def top_contributors(self, limit: int = 5) -> list[tuple[str, int]]:
         """Return [(student name, total points earned)] for the leaderboard."""
