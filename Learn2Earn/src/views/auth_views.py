@@ -38,39 +38,39 @@ def _frame(ctx: ViewContext, form: ft.Control) -> ft.Control:
         width=280, height=280, border_radius=140, opacity=0.75, right=-100, bottom=-120,
         bgcolor=_pick(_CIRCLE_BOTTOM, dark),
     )
-    book_icon = ft.Icon(ft.Icons.MENU_BOOK_ROUNDED, size=43, color=_pick(_BOOK_ICON, dark))
+    book_icon = ft.Icon(ft.Icons.MENU_BOOK_ROUNDED, size=40, color=_pick(_BOOK_ICON, dark))
     book = ft.Container(
-        content=book_icon, width=76, height=62, border_radius=15,
+        content=book_icon, width=70, height=58, border_radius=14,
         bgcolor=_pick(_BOOK, dark), alignment=ft.Alignment(0, 0),
     )
     cap = ft.Container(
-        content=ft.Icon(ft.Icons.SCHOOL_ROUNDED, size=19, color=LOGIN_BLUE_DARK),
-        width=31, height=31, border_radius=16, bgcolor=LOGIN_YELLOW, alignment=ft.Alignment(0, 0),
+        content=ft.Icon(ft.Icons.SCHOOL_ROUNDED, size=18, color=LOGIN_BLUE_DARK),
+        width=29, height=29, border_radius=15, bgcolor=LOGIN_YELLOW, alignment=ft.Alignment(0, 0),
     )
     logo = ft.Stack(
         [
-            ft.Container(content=book, left=8, top=20),
-            ft.Container(content=cap, left=51, top=1),
+            ft.Container(content=book, left=7, top=18),
+            ft.Container(content=cap, left=47, top=1),
             ft.Container(
-                content=ft.Text("★", size=18, color=LOGIN_YELLOW, weight=ft.FontWeight.BOLD),
-                left=69, top=27,
+                content=ft.Text("★", size=17, color=LOGIN_YELLOW, weight=ft.FontWeight.BOLD),
+                left=64, top=25,
             ),
             ft.Container(
-                content=ft.Text("✦", size=13, color=LOGIN_YELLOW, weight=ft.FontWeight.BOLD),
-                left=3, top=12,
+                content=ft.Text("✦", size=12, color=LOGIN_YELLOW, weight=ft.FontWeight.BOLD),
+                left=2, top=11,
             ),
         ],
-        width=100,
-        height=88,
+        width=92,
+        height=80,
     )
     word_color = ft.Colors.WHITE if dark else LOGIN_BLUE
     parts = [
-        ft.Text("Learn", size=42, weight=ft.FontWeight.BOLD, color=word_color),
-        ft.Text("2", size=42, weight=ft.FontWeight.BOLD, color=LOGIN_YELLOW),
-        ft.Text("Earn", size=42, weight=ft.FontWeight.BOLD, color=word_color),
+        ft.Text("Learn", size=38, weight=ft.FontWeight.BOLD, color=word_color),
+        ft.Text("2", size=38, weight=ft.FontWeight.BOLD, color=LOGIN_YELLOW),
+        ft.Text("Earn", size=38, weight=ft.FontWeight.BOLD, color=word_color),
     ]
     subtitle = ft.Text(
-        app_info.APP_TAGLINE, size=16, text_align=ft.TextAlign.CENTER,
+        app_info.APP_TAGLINE, size=15, text_align=ft.TextAlign.CENTER,
         color=_pick(_SUBTITLE, dark),
     )
     if isinstance(form, ft.Container):
@@ -100,21 +100,32 @@ def _frame(ctx: ViewContext, form: ft.Control) -> ft.Control:
     theme_button.on_click = toggle
     content = ft.Column(
         [
-            ft.Row([ft.Container(expand=True), theme_button]),
             logo,
             ft.Row(parts, spacing=0, alignment=ft.MainAxisAlignment.CENTER),
             subtitle,
-            ft.Container(height=10),
+            ft.Container(height=6),
             form,
             muted("CSPC • College of Computer Studies"),
         ],
+        alignment=ft.MainAxisAlignment.CENTER,
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-        scroll=ft.ScrollMode.AUTO,
+        scroll=None,
         expand=True,
-        spacing=12,
+        spacing=8,
     )
     return ft.Stack(
-        [page_bg, top_circle, bottom_circle, ft.Container(expand=True, padding=25, content=content)],
+        [
+            page_bg,
+            top_circle,
+            bottom_circle,
+            ft.Container(
+                expand=True,
+                padding=ft.Padding.symmetric(horizontal=24, vertical=14),
+                alignment=ft.Alignment(0, 0),
+                content=content,
+            ),
+            ft.Container(content=theme_button, right=16, top=12),
+        ],
         expand=True,
     )
 
@@ -245,30 +256,33 @@ def login_screen(
     form = card(
         ft.Column(
             [
-                ft.Text("Welcome Back!", size=26, weight=ft.FontWeight.BOLD),
+                ft.Text("Welcome Back!", size=24, weight=ft.FontWeight.BOLD),
                 muted("Sign in to continue learning and sharing.", 13),
                 email,
                 password,
                 ft.ElevatedButton(
-                    "Login", icon=ft.Icons.LOGIN_ROUNDED, on_click=ctx.guard(login), height=48
+                    "Login", icon=ft.Icons.LOGIN_ROUNDED, on_click=ctx.guard(login), height=46
                 ),
                 message,
                 *links,
             ],
-            spacing=12,
+            spacing=10,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
-        padding=28,
-        width=fit_width(ctx.page, 440),
+        padding=24,
+        width=fit_width(ctx.page, 470),
     )
     return _frame(ctx, form)
 
 
 def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> ft.Control:
     """Student registration, or (admin_setup=True) creation of the first administrator."""
-    full_name = ft.TextField(label="Full name", prefix_icon=ft.Icons.PERSON_OUTLINE)
+    full_name = ft.TextField(label="Full name", prefix_icon=ft.Icons.PERSON_OUTLINE, dense=True)
     email = ft.TextField(
-        label="Email", hint_text="emailname@my.cspc.edu.ph", prefix_icon=ft.Icons.EMAIL_OUTLINED
+        label="Email",
+        hint_text="emailname@my.cspc.edu.ph",
+        prefix_icon=ft.Icons.EMAIL_OUTLINED,
+        dense=True,
     )
     password = ft.TextField(
         label="Password",
@@ -276,14 +290,19 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
         password=True,
         can_reveal_password=True,
         prefix_icon=ft.Icons.LOCK_OUTLINED,
+        dense=True,
     )
     course = ft.TextField(
         label="Course",
         hint_text="Example: BS Computer Science",
         prefix_icon=ft.Icons.SCHOOL_OUTLINED,
+        dense=True,
     )
     year_level = ft.TextField(
-        label="Year level", hint_text="Example: 1st Year", prefix_icon=ft.Icons.NUMBERS
+        label="Year level",
+        hint_text="Example: 1st Year",
+        prefix_icon=ft.Icons.NUMBERS,
+        dense=True,
     )
     fields = {
         "full_name": full_name,
@@ -325,7 +344,7 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
             [
                 ft.Text(
                     "Create Administrator" if admin_setup else "Create Account",
-                    size=24,
+                    size=23,
                     weight=ft.FontWeight.BOLD,
                 ),
                 muted(
@@ -339,16 +358,16 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
                     "Create account",
                     icon=ft.Icons.PERSON_ADD,
                     on_click=ctx.guard(submit),
-                    height=48,
+                    height=44,
                 ),
                 message,
                 ft.TextButton("Back to login", on_click=lambda _e: show_login()),
             ],
-            spacing=12,
+            spacing=9,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
-        padding=28,
-        width=fit_width(ctx.page, 440),
+        padding=22,
+        width=fit_width(ctx.page, 470),
     )
     return _frame(ctx, form)
 
@@ -370,10 +389,10 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         prefix_icon=ft.Icons.LOCK_OUTLINED,
     )
     message = ft.Text("", size=13, text_align=ft.TextAlign.CENTER)
-    step_two = ft.Column([code, password], visible=False, spacing=12)
-    send_button = ft.ElevatedButton("Send code", icon=ft.Icons.SEND, height=48)
+    step_two = ft.Column([code, password], visible=False, spacing=10)
+    send_button = ft.ElevatedButton("Send code", icon=ft.Icons.SEND, height=46)
     reset_button = ft.ElevatedButton(
-        "Reset password", icon=ft.Icons.LOCK_RESET, height=48, visible=False
+        "Reset password", icon=ft.Icons.LOCK_RESET, height=46, visible=False
     )
 
     def show(result) -> None:
@@ -414,7 +433,7 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
     form = card(
         ft.Column(
             [
-                ft.Text("Forgot password?", size=24, weight=ft.FontWeight.BOLD),
+                ft.Text("Forgot password?", size=23, weight=ft.FontWeight.BOLD),
                 muted("Enter your student email. We will send you a one-time code.", 13),
                 email,
                 send_button,
@@ -423,10 +442,10 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
                 message,
                 ft.TextButton("Back to login", on_click=lambda _e: show_login()),
             ],
-            spacing=12,
+            spacing=10,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
-        padding=28,
-        width=fit_width(ctx.page, 440),
+        padding=24,
+        width=fit_width(ctx.page, 470),
     )
     return _frame(ctx, form)

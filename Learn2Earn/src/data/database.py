@@ -5,16 +5,17 @@ from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    full_name     TEXT NOT NULL,
-    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
-    salt          TEXT NOT NULL,
-    course        TEXT NOT NULL DEFAULT '',
-    year_level    TEXT NOT NULL DEFAULT '',
-    role          TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
-    is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    full_name       TEXT NOT NULL,
+    email           TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash   TEXT NOT NULL,
+    salt            TEXT NOT NULL,
+    course          TEXT NOT NULL DEFAULT '',
+    year_level      TEXT NOT NULL DEFAULT '',
+    role            TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
+    is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    profile_picture TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS notes (
@@ -112,25 +113,39 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+
 def initialize(conn: sqlite3.Connection) -> None:
     """Create all tables on first run and apply database migrations safely."""
     with conn:
         conn.executescript(SCHEMA)
 
-        # Get the existing columns in the notes table.
-        columns = {
+        # Get existing columns in the notes table.
+        notes_columns = {
             row["name"]
             for row in conn.execute("PRAGMA table_info(notes)")
         }
 
-        # Add file_path to older databases that do not have it.
-        if "file_path" not in columns:
+        # Add file_path to older databases.
+        if "file_path" not in notes_columns:
             conn.execute(
                 "ALTER TABLE notes ADD COLUMN file_path TEXT NOT NULL DEFAULT ''"
             )
 
-        # Add keywords to older databases that do not have it.
-        if "keywords" not in columns:
+        # Add keywords to older databases.
+        if "keywords" not in notes_columns:
             conn.execute(
                 "ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''"
             )
+
+        # Get existing columns in the users table.
+        user_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(users)")
+        }
+
+        # Add profile_picture to older databases.
+        if "profile_picture" not in user_columns:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN profile_picture TEXT NOT NULL DEFAULT ''"
+            )
+

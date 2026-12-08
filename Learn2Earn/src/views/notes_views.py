@@ -9,8 +9,7 @@ from viewmodels import validation as v
 from viewmodels.notes_viewmodel import SORT_OPTIONS
 from views.base import BaseView
 from views.components import (
-    bar_row,
-    count_table,
+    card,
     empty_state,
     muted,
     note_tile,
@@ -35,18 +34,204 @@ class StudentDashboard(BaseView):
     def refresh(self) -> None:
         """Redraw this screen from current state."""
         vm = self.ctx.vm
+        dark = self.ctx.dark
         summary = vm.summary.student()
         subjects = summary.approved_by_subject
         top = max((n for _, n in subjects), default=0)
-        recent = vm.notes.search("")[:3]
+        recent = vm.notes.search("")[:2]
+
+        status_styles = {
+            "Draft": (
+                ft.Icons.DESCRIPTION_OUTLINED,
+                "#F1F5F9" if not dark else "#1E293B",
+                "#E2E8F0" if not dark else "#334155",
+                "#475569" if not dark else "#CBD5E1",
+            ),
+            "Pending": (
+                ft.Icons.ACCESS_TIME_ROUNDED,
+                "#FEF9C3" if not dark else "#3B2F12",
+                "#FDE047" if not dark else "#854D0E",
+                "#854D0E" if not dark else "#FDE047",
+            ),
+            "Approved": (
+                ft.Icons.CHECK_CIRCLE_OUTLINE,
+                "#DCFCE7" if not dark else "#133322",
+                "#22C55E" if not dark else "#166534",
+                "#166534" if not dark else "#86EFAC",
+            ),
+            "Rejected": (
+                ft.Icons.CANCEL_OUTLINED,
+                "#FEE2E2" if not dark else "#3B1818",
+                "#FECACA" if not dark else "#991B1B",
+                "#991B1B" if not dark else "#FCA5A5",
+            ),
+            "Archived": (
+                ft.Icons.INVENTORY_2_OUTLINED,
+                "#F1F5F9" if not dark else "#1E293B",
+                "#E2E8F0" if not dark else "#334155",
+                "#475569" if not dark else "#CBD5E1",
+            ),
+        }
+
+        status_rows: list[ft.Control] = []
+        for status, count in summary.by_status.items():
+            icon, row_bg, badge_bg, fg = status_styles.get(
+                status,
+                (
+                    ft.Icons.CIRCLE_OUTLINED,
+                    "#F1F5F9" if not dark else "#1E293B",
+                    "#E2E8F0" if not dark else "#334155",
+                    "#475569" if not dark else "#CBD5E1",
+                ),
+            )
+            badge_text_color = ft.Colors.WHITE if (status == "Approved" and not dark) else fg
+            status_rows.append(
+                ft.Container(
+                    content=ft.Row(
+                        [
+                            ft.Row(
+                                [
+                                    ft.Icon(icon, size=19, color=fg),
+                                    ft.Text(status, size=15, weight=ft.FontWeight.W_500),
+                                ],
+                                spacing=10,
+                            ),
+                            ft.Container(
+                                content=ft.Text(
+                                    f"{count} {'note' if count == 1 else 'notes'}",
+                                    size=12,
+                                    weight=ft.FontWeight.W_600,
+                                    color=badge_text_color,
+                                ),
+                                bgcolor=badge_bg,
+                                border_radius=12,
+                                padding=ft.Padding.symmetric(horizontal=11, vertical=4),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    bgcolor=row_bg,
+                    border_radius=10,
+                    padding=ft.Padding.symmetric(horizontal=14, vertical=9),
+                    ink=True,
+                    on_click=self.ctx.guard(lambda _e, s=status: self.open_notes_by_status(s)),
+                )
+            )
+
+        status_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Text("My Notes by Status", size=19, weight=ft.FontWeight.BOLD),
+                            ft.TextButton(
+                                "View all",
+                                icon=ft.Icons.FILTER_LIST,
+                                on_click=self.ctx.guard(lambda _e: self.ctx.navigate("my_notes")),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    *status_rows,
+                ],
+                spacing=8,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=20,
+            height=330,
+        )
+        status_card.col = {"xs": 12, "lg": 6}
+
+        bar_color = "#65B2FF" if dark else "#1769C2"
+        bar_bg = "#253B52" if dark else "#DCEEFF"
+        subject_bars = (
+            [
+                ft.Row(
+                    [
+                        ft.Text(
+                            name,
+                            size=15,
+                            weight=ft.FontWeight.W_500,
+                            width=185,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                        ft.ProgressBar(
+                            value=(n / top) if top else 0,
+                            color=bar_color,
+                            bgcolor=bar_bg,
+                            bar_height=9,
+                            border_radius=5,
+                            expand=True,
+                        ),
+                        ft.Text(
+                            str(n),
+                            size=15,
+                            weight=ft.FontWeight.W_600,
+                            width=28,
+                            text_align=ft.TextAlign.RIGHT,
+                        ),
+                    ],
+                    spacing=12,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
+                for name, n in subjects[:6]
+            ]
+            if subjects
+            else [empty_state("No approved notes yet.")]
+        )
+        subjects_card = card(
+            ft.Column(
+                [
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Approved Resources by Subject",
+                                size=20,
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                            muted("Across the whole platform", 14),
+                        ],
+                        spacing=2,
+                    ),
+                    ft.Column(
+                        subject_bars,
+                        spacing=10,
+                        scroll=ft.ScrollMode.AUTO,
+                        expand=True,
+                    ),
+                ],
+                spacing=12,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=20,
+            height=330,
+        )
+        subjects_card.col = {"xs": 12, "lg": 6}
+
+        recent_tiles: list[ft.Control] = []
+        for h in recent:
+            tile = note_tile(
+                h.note,
+                show_owner=True,
+                on_open=lambda _e, n=h.note: show_note_dialog(self.ctx, n),
+            )
+            tile.col = {"xs": 12, "lg": 6}
+            recent_tiles.append(tile)
+
         self.root.controls = [
             page_header("Dashboard", "Learn2Earn Student Portal"),
-            ft.Text(
-                f"Welcome back, {vm.store.current_user.full_name.split()[0]}!",
-                size=24,
-                weight=ft.FontWeight.BOLD,
+            ft.Column(
+                [
+                    ft.Text(
+                        f"Welcome back, {vm.store.current_user.full_name.split()[0]}!",
+                        size=25,
+                        weight=ft.FontWeight.BOLD,
+                    ),
+                    muted("Explore resources, share your notes, and earn Learn Points.", 14),
+                ],
+                spacing=2,
             ),
-            muted("Explore resources, share your notes, and earn Learn Points.", 13),
             ft.ResponsiveRow(
                 [
                     stat_card(
@@ -68,33 +253,37 @@ class StudentDashboard(BaseView):
                         "Current balance",
                     ),
                 ],
+                spacing=14,
                 run_spacing=12,
             ),
-            page_header("My notes by status"),
-            count_table(
-                ("Status", "Notes"),
-                list(summary.by_status.items()),
-                on_row_click=self.open_notes_by_status,
+            ft.ResponsiveRow(
+                [status_card, subjects_card],
+                spacing=16,
+                run_spacing=16,
             ),
-            page_header("Approved resources by subject", "Across the whole platform"),
-            *(
-                [bar_row(name, n, top) for name, n in subjects]
-                or [empty_state("No approved notes yet.")]
-            ),
-            page_header("Recent Learning Resources", "Recently available academic materials"),
-            *(
+            ft.Column(
                 [
-                    note_tile(
-                        h.note,
-                        show_owner=True,
-                        on_open=lambda _e, n=h.note: show_note_dialog(self.ctx, n),
-                    )
-                    for h in recent
-                ]
-                or [empty_state("Nothing has been approved yet.")]
+                    ft.Text("Recent Learning Resources", size=19, weight=ft.FontWeight.BOLD),
+                    muted("Recently available academic materials", 13),
+                ],
+                spacing=2,
+            ),
+            (
+                ft.ResponsiveRow(
+                    recent_tiles,
+                    spacing=16,
+                    run_spacing=12,
+                )
+                if recent_tiles
+                else empty_state("Nothing has been approved yet.")
+            ),
+            ft.Container(
+                content=muted("CSPC • College of Computer Studies", 13),
+                alignment=ft.Alignment(0, 0),
+                padding=ft.Padding.only(top=4),
             ),
         ]
-        
+
     def open_notes_by_status(self, status: str) -> None:
         """Open My Notes filtered to the selected status."""
         self.ctx.pending_note_status = status
@@ -172,9 +361,6 @@ class BrowseView(BaseView):
         finally:
             self.ctx.busy(False)
 
-    
-
-    
     def _render_results(self) -> None:
         vm = self.ctx.vm.notes
         subject = None if self.subject.value in (None, ALL) else self.subject.value
@@ -213,10 +399,8 @@ class BrowseView(BaseView):
             for h in hits
         ] or [empty_state("No matching resources. Try another keyword.")]
 
-
     def _toggle_save(self, note: Note) -> None:
         self.ctx.show_result(self.ctx.vm.notes.toggle_save(note.id))
-
 
 
 class UploadView(BaseView):
@@ -228,44 +412,68 @@ class UploadView(BaseView):
         user = vm.store.current_user
         editing = vm.notes.get_note(vm.store.editing_note_id) if vm.store.editing_note_id else None
         self.note_id = editing.id if editing else None
-        self.title = ft.TextField(label="Resource title", value=editing.title if editing else "")
+        self.title = ft.TextField(
+            hint_text="Resource title",
+            border_radius=10,
+            value=editing.title if editing else "",
+        )
         self.subject = ft.TextField(
-            label="Subject", hint_text="e.g. Programming", value=editing.subject if editing else ""
+            hint_text="Subject",
+            border_radius=10,
+            value=editing.subject if editing else "",
         )
         self.topic = ft.TextField(
-            label="Topic", hint_text="e.g. Python Basics", value=editing.topic if editing else ""
+            hint_text="Topic",
+            border_radius=10,
+            value=editing.topic if editing else "",
         )
         self.course = ft.TextField(
-            label="Course / Program", value=editing.course if editing else user.course
+            label="Course / Program",
+            border_radius=10,
+            value=editing.course if editing else user.course,
+            expand=True,
         )
         level_default = (
             editing.level if editing else (user.year_level if user.year_level in v.LEVELS else None)
         )
         self.level = ft.Dropdown(
             label="Learning level",
+            border_radius=10,
             options=[ft.dropdown.Option(x) for x in v.LEVELS],
             value=level_default,
+            expand=True,
         )
         self.description = ft.TextField(
-            label="Description (optional)",
+            hint_text="Description (optional)",
+            border_radius=10,
             multiline=True,
-            min_lines=2,
-            max_lines=4,
+            min_lines=3,
+            max_lines=3,
             value=editing.description if editing else "",
         )
         self.content = ft.TextField(
-            label="Note text",
+            hint_text="Note text",
+            border_radius=10,
             multiline=True,
-            min_lines=6,
-            max_lines=14,
-            hint_text="Paste your note here, or import a .txt / .md file.",
+            min_lines=8,
+            max_lines=8,
             value=editing.content if editing else "",
         )
         self.file_name = editing.file_name if editing else ""
         self.file_path = editing.file_path if editing else ""
         self.file_label = muted(self.file_name or "No file attached.")
+        self.attach_button = ft.OutlinedButton(
+            "Replace file" if self.file_name else "Attach a file",
+            icon=ft.Icons.SWAP_HORIZ if self.file_name else ft.Icons.ATTACH_FILE,
+            on_click=self.choose_file,
+        )
+        self.remove_file_button = ft.TextButton(
+            "Remove",
+            icon=ft.Icons.CLOSE,
+            visible=bool(self.file_name),
+            on_click=self.remove_file,
+        )
         # Only required fields are included in validation highlighting.
-        # Only required fields
         self.fields = {
             "title": self.title,
             "subject": self.subject,
@@ -289,45 +497,127 @@ class UploadView(BaseView):
 
         for control in self.fields.values():
             control.on_change = clear_field_error
+
+        def _field_group(label_text: str, field: ft.Control) -> ft.Column:
+            return ft.Column(
+                [
+                    ft.Text(label_text, size=13, weight=ft.FontWeight.W_600),
+                    field,
+                ],
+                spacing=6,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            )
+
+        details_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Icon(ft.Icons.ARTICLE_OUTLINED, size=20),
+                            ft.Text("Resource Details", size=17, weight=ft.FontWeight.BOLD),
+                        ],
+                        spacing=8,
+                    ),
+                    _field_group("Resource title", self.title),
+                    _field_group("Subject", self.subject),
+                    _field_group("Topic", self.topic),
+                    ft.Container(height=6),
+                    ft.Row(
+                        [self.course, self.level],
+                        spacing=12,
+                    ),
+                ],
+                spacing=16,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=24,
+            height=535,
+        )
+        details_card.col = {"xs": 12, "lg": 6}
+
+        content_card = card(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, size=20),
+                            ft.Text("Note Content", size=17, weight=ft.FontWeight.BOLD),
+                        ],
+                        spacing=8,
+                    ),
+                    _field_group("Description (optional)", self.description),
+                    self.content,
+                    ft.Row(
+                        [
+                            self.attach_button,
+                            self.file_label,
+                            self.remove_file_button,
+                        ],
+                        wrap=True,
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Row(
+                        [
+                            ft.OutlinedButton(
+                                "Save draft",
+                                icon=ft.Icons.SAVE_OUTLINED,
+                                on_click=ctx.guard(lambda _e: self.save(False)),
+                            ),
+                            ft.ElevatedButton(
+                                "Submit for review",
+                                icon=ft.Icons.SEND,
+                                bgcolor="#1769C2",
+                                color=ft.Colors.WHITE,
+                                on_click=ctx.guard(lambda _e: self.save(True)),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.END,
+                        wrap=True,
+                        spacing=10,
+                    ),
+                ],
+                spacing=14,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=24,
+            height=535,
+        )
+        content_card.col = {"xs": 12, "lg": 6}
+
         self.root.controls = [
             page_header(
                 "Edit Note" if editing else "Upload Note",
                 "Save a draft, or submit it so an administrator can review it and award Learn Points.",
             ),
-            self.title,
-            self.subject,
-            self.topic,
-            self.course,
-            self.level,
-            self.description,
-            self.content,
-            ft.Row(
-                [
-                    ft.OutlinedButton(
-                        "Attach a file",
-                        icon=ft.Icons.ATTACH_FILE,
-                        on_click=self.choose_file,
-                    ),
-                    self.file_label,
-                ],
-                wrap=True,
+            ft.ResponsiveRow(
+                [details_card, content_card],
+                spacing=18,
+                run_spacing=18,
             ),
-            ft.Row(
-                [
-                    ft.OutlinedButton(
-                        "Save draft",
-                        icon=ft.Icons.SAVE_OUTLINED,
-                        on_click=ctx.guard(lambda _e: self.save(False)),
-                    ),
-                    ft.ElevatedButton(
-                        "Submit for review",
-                        icon=ft.Icons.SEND,
-                        on_click=ctx.guard(lambda _e: self.save(True)),
-                    ),
-                ],
-                wrap=True,
+            ft.Container(
+                content=muted("CSPC • College of Computer Studies", 12),
+                alignment=ft.Alignment(0, 0),
+                padding=ft.Padding.only(top=6),
             ),
         ]
+
+    def _sync_attachment_ui(self) -> None:
+        """Update the attachment label and Replace/Remove controls."""
+        has_file = bool(self.file_name)
+        self.file_label.value = self.file_name or "No file attached."
+        self.attach_button.text = "Replace file" if has_file else "Attach a file"
+        self.attach_button.icon = ft.Icons.SWAP_HORIZ if has_file else ft.Icons.ATTACH_FILE
+        self.remove_file_button.visible = has_file
+
+    def remove_file(self, _event=None) -> None:
+        """Detach the currently selected file and clear Note text."""
+        self.file_name = ""
+        self.file_path = ""
+        self.content.value = ""
+        self._sync_attachment_ui()
+        self.ctx.page.update()
+        self.ctx.toast("Attached file removed.")
 
     def _fields(self) -> NoteFields:
         return NoteFields(
@@ -382,7 +672,7 @@ class UploadView(BaseView):
             self.ctx.navigate("my_notes")
 
     async def choose_file(self, _event) -> None:
-        """Let the user pick a file; the ViewModel checks type, size and signature, then copies it."""
+        """Let the user pick or replace a file; the ViewModel checks type, size and signature, then copies it."""
         try:
             picked = await ft.FilePicker().pick_files(
                 allow_multiple=False,
@@ -401,8 +691,8 @@ class UploadView(BaseView):
                 return
             attached = result.data
             self.file_name, self.file_path = attached.name, attached.stored_path
-            self.file_label.value = attached.name
-            if attached.text and not (self.content.value or "").strip():
+            self._sync_attachment_ui()
+            if attached.text:
                 self.content.value = attached.text
             self.ctx.page.update()
             self.ctx.toast(result.message)
@@ -420,10 +710,10 @@ class MyNotesView(BaseView):
         super().__init__(ctx)
         self.status_filter = getattr(ctx, "pending_note_status", None)
         ctx.pending_note_status = None
-        
+
         self.show_back_button = getattr(ctx, "return_to_dashboard", False)
         ctx.return_to_dashboard = False
-        
+
         self.date_from: str | None = None
         self.date_to: str | None = None
         self.filter = ft.TextField(
@@ -446,7 +736,7 @@ class MyNotesView(BaseView):
                 ),
                 ft.TextButton(
                     "Clear dates",
-                     on_click=ctx.guard(lambda _e: self.clear_dates()),
+                    on_click=ctx.guard(lambda _e: self.clear_dates()),
                 ),
             ],
             wrap=True,
@@ -507,7 +797,7 @@ class MyNotesView(BaseView):
         self.date_to = None
         self._update_date_buttons()
         self.refresh_and_update()
-    
+
     def refresh_and_update(self) -> None:
         """Refresh and update."""
         self.refresh()
@@ -571,7 +861,7 @@ class MyNotesView(BaseView):
         """Show notes from all statuses again."""
         self.status_filter = None
         self.refresh_and_update()
-    
+
     def _set_sort(self, option: str) -> None:
         self.ctx.vm.prefs.my_notes_sort = option  # notifies "prefs" -> this view redraws
 
