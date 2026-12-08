@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS notes (
     content          TEXT NOT NULL DEFAULT '',
     file_name        TEXT NOT NULL DEFAULT '',
     file_path        TEXT NOT NULL DEFAULT '',
+    keywords         TEXT NOT NULL DEFAULT '',
     status           TEXT NOT NULL DEFAULT 'Draft'
         CHECK (status IN ('Draft', 'Pending', 'Approved', 'Rejected', 'Archived')),
     accuracy_score   REAL,
@@ -119,3 +120,6 @@ def initialize(conn: sqlite3.Connection) -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(notes)")}
         if "file_path" not in columns:
             conn.execute("ALTER TABLE notes ADD COLUMN file_path TEXT NOT NULL DEFAULT ''")
+            
+        if "keywords" not in columns:
+            conn.execute("ALTER TABLE notes ADD COLUMN keywords TEXT NOT NULL DEFAULT ''")

@@ -235,6 +235,8 @@ class Repository:
         level: str | None = None,
         text: str | None = None,
         include_deleted: bool = False,
+        date_from: str | None = None,
+        date_to: str | None = None,
     ) -> list[Note]:
         """List notes, newest first. A None filter means 'do not filter on this'."""
         pattern = _like(text)
@@ -242,6 +244,8 @@ class Repository:
             _NOTE_SELECT + "WHERE (? IS NULL OR n.owner_id = ?) AND (? IS NULL OR n.status = ?)"
             " AND (? IS NULL OR n.subject = ? COLLATE NOCASE) AND (? IS NULL OR n.level = ?)"
             " AND (? = 1 OR n.deleted_at IS NULL)"
+            " AND (? IS NULL OR date(n.created_at) >= date(?))"
+            " AND (? IS NULL OR date(n.created_at) <= date(?))"
             " AND (? IS NULL OR n.title LIKE ? ESCAPE '\\' OR n.subject LIKE ? ESCAPE '\\'"
             " OR n.topic LIKE ? ESCAPE '\\' OR n.keywords LIKE ? ESCAPE '\\')"
             " ORDER BY n.id DESC",
@@ -255,6 +259,10 @@ class Repository:
                 level,
                 level,
                 int(include_deleted),
+                date_from,
+                date_from,
+                date_to,
+                date_to,
                 pattern,
                 pattern,
                 pattern,
