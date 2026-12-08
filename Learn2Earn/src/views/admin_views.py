@@ -55,7 +55,11 @@ class AdminDashboard(BaseView):
                 run_spacing=12,
             ),
             page_header("Notes by status"),
-            count_table(("Status", "Notes"), list(s.by_status.items())),
+            count_table(
+                ("Status", "Notes"),
+                list(s.by_status.items()),
+                on_row_click=self.open_submissions_by_status,
+            ),
             page_header("Approved resources by subject"),
             *(
                 [bar_row(n, c, top) for n, c in s.approved_by_subject]
@@ -75,6 +79,12 @@ class AdminDashboard(BaseView):
                 ),
             ),
         ]
+        
+    def open_submissions_by_status(self, status: str) -> None:
+        """Open Admin Submissions filtered to the selected status."""
+        self.ctx.pending_admin_status = status
+        self.ctx.return_to_admin_dashboard = True
+        self.ctx.navigate("submissions")
 
 
 class SubmissionsView(BaseView):
@@ -84,10 +94,25 @@ class SubmissionsView(BaseView):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.current = "Pending"
+
+        self.current = getattr(ctx, "pending_admin_status", None) or "Pending"
+        ctx.pending_admin_status = None
+
+        self.show_back_button = getattr(ctx, "return_to_admin_dashboard", False)
+        ctx.return_to_admin_dashboard = False
         self.filter_row = ft.Row(wrap=True, spacing=6)
         self.list = ft.Column(spacing=10)
-        self.root.controls = [
+        self.root.controls = (
+            [
+                ft.TextButton(
+                    "Back to Dashboard",
+                    icon=ft.Icons.ARROW_BACK,
+                    on_click=ctx.guard(lambda _e: ctx.navigate("dashboard")),
+                )
+            ]
+            if self.show_back_button
+            else []
+        ) + [
             page_header("Resource Submissions", "Review submitted learning resources."),
             self.filter_row,
             self.list,
