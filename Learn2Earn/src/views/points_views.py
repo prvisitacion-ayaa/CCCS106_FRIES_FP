@@ -71,6 +71,66 @@ class PointsView(BaseView):
             ),
         ]
 
+    
+    def _show_feature_details(self, feature: rewards.PremiumFeature, owned: bool) -> None:
+        """Show the selected premium feature's details."""
+
+        def close(_e=None):
+            self.ctx.page.pop_dialog()
+
+        def redeem(_e=None):
+            close()
+            self.ctx.show_result(self.ctx.vm.points.redeem(feature.key))
+            self.refresh()
+            self.ctx.page.update()
+
+        icon = getattr(ft.Icons, feature.icon, ft.Icons.STAR)
+
+        self.ctx.page.show_dialog(
+            ft.AlertDialog(
+                modal=True,
+                title=ft.Row(
+                    [
+                        ft.Icon(icon, color=ft.Colors.PRIMARY, size=28),
+                        ft.Text(feature.name, weight=ft.FontWeight.BOLD, expand=True),
+                    ],
+                    spacing=10,
+                ),
+                content=ft.Container(
+                    width=400,
+                    content=ft.Column(
+                        [
+                            ft.Text(feature.description, size=14),
+                            ft.Divider(),
+                            ft.Text(
+                                f"{feature.cost} Learn Points",
+                                color=ft.Colors.AMBER_800,
+                                weight=ft.FontWeight.BOLD,
+                                size=16,
+                            ),
+                            muted(
+                                "Already unlocked. You can use this feature in the platform."
+                                if owned
+                                else "Unlock this feature using your earned Learn Points."
+                            ),
+                        ],
+                        tight=True,
+                        spacing=12,
+                    ),
+                ),
+                actions=[
+                    ft.TextButton("Close", on_click=close),
+                    ft.ElevatedButton(
+                        "Unlocked" if owned else f"Unlock for {feature.cost} points",
+                        icon=ft.Icons.CHECK if owned else ft.Icons.LOCK_OPEN,
+                        disabled=owned,
+                        on_click=redeem,
+                    ),
+                ],
+            )
+        )
+
+    
     def _feature_card(self, feature: rewards.PremiumFeature, owned: bool) -> ft.Container:
         button = ft.ElevatedButton(
             "Unlocked" if owned else f"Unlock for {feature.cost} points",
@@ -97,6 +157,8 @@ class PointsView(BaseView):
                 spacing=8,
             ),
             col={"xs": 12, "md": 4},
+             on_click=lambda _e: self._show_feature_details(feature, owned),
+            ink=True,
         )
 
 

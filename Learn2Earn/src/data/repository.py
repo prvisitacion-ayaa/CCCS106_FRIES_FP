@@ -43,6 +43,7 @@ def _user(row: sqlite3.Row) -> User:
         role=row["role"],
         is_active=bool(row["is_active"]),
         created_at=row["created_at"],
+        profile_picture=row["profile_picture"] or "",
     )
 
 
@@ -284,6 +285,26 @@ class Repository:
         """Enable or disable an account."""
         self._write("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
+    def update_user_profile(
+        self,
+        user_id: int,
+        full_name: str,
+        course: str,
+        year_level: str,
+    ) -> None:
+        """Update a user's name, course and year level."""
+        self._write(
+            "UPDATE users SET full_name = ?, course = ?, year_level = ? WHERE id = ?",
+            (full_name, course, year_level, user_id),
+        )
+    
+    def update_profile_picture(self, user_id: int, picture_path: str) -> None:
+        """Save the profile picture path for a user."""
+        self._write(
+            "UPDATE users SET profile_picture = ? WHERE id = ?",
+            (picture_path, user_id),
+        )
+    
     def delete_user(self, user_id: int) -> None:
         """Delete an account. Its notes, saved notes, points and redemptions cascade."""
         self._write("DELETE FROM users WHERE id = ?", (user_id,))
@@ -448,6 +469,8 @@ class Repository:
         level: str | None = None,
         text: str | None = None,
         include_deleted: bool = False,
+        date_from: str | None = None,
+        date_to: str | None = None,
     ) -> list[Note]:
         """List notes, newest first. A None filter means 'do not filter on this'."""
         pattern = _like(text)
@@ -455,6 +478,8 @@ class Repository:
             _NOTE_SELECT + "WHERE (? IS NULL OR n.owner_id = ?) AND (? IS NULL OR n.status = ?)"
             " AND (? IS NULL OR n.subject = ? COLLATE NOCASE) AND (? IS NULL OR n.level = ?)"
             " AND (? = 1 OR n.deleted_at IS NULL)"
+            " AND (? IS NULL OR date(n.created_at) >= date(?))"
+            " AND (? IS NULL OR date(n.created_at) <= date(?))"
             " AND (? IS NULL OR n.title LIKE ? ESCAPE '\\' OR n.subject LIKE ? ESCAPE '\\'"
             " OR n.topic LIKE ? ESCAPE '\\' OR n.keywords LIKE ? ESCAPE '\\')"
             " ORDER BY n.id DESC",
@@ -468,6 +493,10 @@ class Repository:
                 level,
                 level,
                 int(include_deleted),
+                date_from,
+                date_from,
+                date_to,
+                date_to,
                 pattern,
                 pattern,
                 pattern,

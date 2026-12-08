@@ -15,6 +15,7 @@ class User:
     role: str
     is_active: bool
     created_at: str
+    profile_picture: str = ""
 
     @property
     def is_admin(self) -> bool:

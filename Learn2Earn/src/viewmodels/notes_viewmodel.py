@@ -376,9 +376,20 @@ class NotesViewModel:
 
     # ---- reading -----------------------------------------------------------
 
-    def my_notes(self, sort: str = "newest", text: str | None = None) -> list[Note]:
-        """My live notes, filtered by title/subject/topic text and sorted."""
-        notes = self._repo.list_notes(owner_id=self.user.id, text=text)
+    def my_notes(
+        self,
+        sort: str = "newest",
+        text: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> list[Note]:
+        """My live notes, filtered by text and date, then sorted."""
+        notes = self._repo.list_notes(
+            owner_id=self.user.id,
+            text=text,
+            date_from=date_from,
+            date_to=date_to,
+        )
         if sort == "title":
             return sorted(notes, key=lambda n: n.title.lower())
         if sort == "status":

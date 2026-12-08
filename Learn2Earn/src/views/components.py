@@ -1,6 +1,7 @@
 """Small reusable widgets. Colors come from the theme so light and dark mode both stay readable."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import flet as ft
@@ -201,15 +202,39 @@ def bar_row(label: str, value: int, maximum: int, label_width: int = 130) -> ft.
     )
 
 
-def count_table(columns: tuple[str, str], rows: list[tuple[str, int]]) -> ft.DataTable:
-    """A two-column DataTable of computed values."""
+def count_table(
+    columns: tuple[str, str],
+    rows: list[tuple[str, int]],
+    on_row_click: Callable[[str], None] | None = None,
+) -> ft.DataTable:
+    """A two-column DataTable of computed values, with optional clickable rows."""
+    
     return ft.DataTable(
         columns=[
             ft.DataColumn(ft.Text(columns[0])),
             ft.DataColumn(ft.Text(columns[1]), numeric=True),
         ],
         rows=[
-            ft.DataRow(cells=[ft.DataCell(ft.Text(name)), ft.DataCell(ft.Text(str(count)))])
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(
+                        ft.Text(name),
+                        on_tap=(
+                            (lambda _e, status=name: on_row_click(status))
+                            if  on_row_click
+                            else None
+                        ),
+                    ),
+                    ft.DataCell(
+                        ft.Text(str(count)),
+                        on_tap=(
+                            (lambda _e, status=name: on_row_click(status))
+                            if on_row_click
+                            else None
+                        ),
+                    ),
+                ],
+            )
             for name, count in rows
         ],
     )
