@@ -10,6 +10,7 @@ from viewmodels.factory import build_viewmodels
 from viewmodels.preferences_viewmodel import DEVICE
 from viewmodels.store import MAX_UNDO, AppStore
 from viewmodels.workflow import NoteStatus
+from tests.test_reset_and_files import FakeMailer
 
 
 def _grant(repo, user, points, reason="test grant"):
@@ -100,7 +101,18 @@ def test_each_operation_notifies_the_topics_views_depend_on(vm, repo, student, a
 
     def run():
         if action == "register":
-            vm.auth.register("Ana", "ana@my.cspc.edu.ph", "Passw0rd1", "BSCS", "1st Year")
+            mailer = FakeMailer()
+            vm.auth._mailer = mailer
+
+            requested = vm.auth.register(
+                "Ana", "ana@my.cspc.edu.ph",
+                "Passw0rd1", "BSCS", "1st Year"
+            )
+            assert requested.ok
+
+            sent_email, code = mailer.sent[-1]
+            verified = vm.auth.complete_registration(sent_email, code)
+            assert verified.ok
         elif action == "save_draft":
             vm.store.current_user = student
             vm.notes.save_note(make_fields("Brand new"), False)

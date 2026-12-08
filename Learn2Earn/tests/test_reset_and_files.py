@@ -21,6 +21,11 @@ class FakeMailer:
         if self.works:
             self.sent.append((to_address, code))
         return self.works
+    
+    def send_verification_otp(self, to_address, code, minutes):
+        if self.works:
+            self.sent.append((to_address, code))
+        return self.works
 
 
 class Clock:

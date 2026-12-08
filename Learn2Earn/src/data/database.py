@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
     profile_picture TEXT NOT NULL DEFAULT '',
     role          TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
     is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    email_verified INTEGER NOT NULL DEFAULT 0 CHECK (email_verified IN (0, 1)),
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -94,6 +95,21 @@ CREATE TABLE IF NOT EXISTS password_resets (
     attempts   INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS pending_registrations (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    full_name     TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    salt          TEXT NOT NULL,
+    course        TEXT NOT NULL DEFAULT '',
+    year_level    TEXT NOT NULL DEFAULT '',
+    code_hash     TEXT NOT NULL,
+    code_salt     TEXT NOT NULL,
+    created_ts    REAL NOT NULL,
+    expires_ts    REAL NOT NULL,
+    attempts      INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     user_id INTEGER NOT NULL,
     key     TEXT NOT NULL,
@@ -147,6 +163,13 @@ def initialize(conn: sqlite3.Connection) -> None:
         if "profile_picture" not in user_columns:
             conn.execute(
                 "ALTER TABLE users ADD COLUMN profile_picture TEXT NOT NULL DEFAULT ''"
+            )
+            
+        if "email_verified" not in user_columns:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN "
+                "email_verified INTEGER NOT NULL DEFAULT 0 "
+                "CHECK (email_verified IN (0, 1))"
             )
         
         # Migrate old redemptions to support time-based subscriptions.

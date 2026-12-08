@@ -44,3 +44,39 @@ class Mailer:
             log.exception("Could not send the reset email")
             return False
         return True
+    def send_verification_otp(
+        self, to_address: str, code: str, minutes: int
+    ) -> bool:
+        """Email a registration verification code."""
+        if not self.is_configured:
+            return False
+
+        message = EmailMessage()
+        message["Subject"] = "Verify your Learn2Earn student account"
+        message["From"] = os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER", "")
+        message["To"] = to_address
+        message.set_content(
+            f"Your Learn2Earn registration verification code is {code}.\n"
+            f"It expires in {minutes} minutes.\n"
+            "Enter this code in Learn2Earn to complete your student registration.\n"
+            "If you did not request this, ignore this email."
+        )
+
+        try:
+            with smtplib.SMTP(
+                os.environ["SMTP_HOST"],
+                int(os.environ.get("SMTP_PORT", "587")),
+                timeout=15,
+            ) as server:
+                server.starttls()
+                if os.environ.get("SMTP_USER"):
+                    server.login(
+                        os.environ["SMTP_USER"],
+                        os.environ.get("SMTP_PASSWORD", ""),
+                    )
+                server.send_message(message)
+        except (OSError, smtplib.SMTPException):
+            log.exception("Could not send the registration verification email")
+            return False
+
+        return True

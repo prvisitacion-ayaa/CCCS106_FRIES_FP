@@ -4,6 +4,8 @@ from tests.conftest import LONG_TEXT, make_fields
 from viewmodels import rewards
 from viewmodels.notes_viewmodel import NotesViewModel
 from viewmodels.workflow import NoteStatus, allowed_targets
+from tests.test_reset_and_files import FakeMailer
+from viewmodels.factory import build_viewmodels
 
 # ---- auth -------------------------------------------------------------------
 
@@ -15,16 +17,41 @@ def test_register_validates_every_field(vm):
 
 
 def test_register_then_login(vm):
-    assert vm.auth.register("Ana", "ana@my.cspc.edu.ph", "Passw0rd1", "BSCS", "1st Year").ok
-    result = vm.auth.login("ANA@my.cspc.edu.ph", "Passw0rd1")
-    assert result.ok and vm.store.current_user.full_name == "Ana"
+    mailer = FakeMailer()
+    auth = build_viewmodels(vm.repo, mailer=mailer).auth
+
+    requested = auth.register(
+        "Ana", "ana@my.cspc.edu.ph",
+        "Passw0rd1", "BSCS", "1st Year"
+    )
+    assert requested.ok
+
+    sent_email, code = mailer.sent[-1]
+    assert sent_email == "ana@my.cspc.edu.ph"
+
+    verified = auth.complete_registration(sent_email, code)
+    assert verified.ok
+
+    result = auth.login("ANA@my.cspc.edu.ph", "Passw0rd1")
+    assert result.ok
+    assert result.data.full_name == "Ana"
 
 
 def test_register_duplicate_email(vm):
+    mailer = FakeMailer()
+    auth = build_viewmodels(vm.repo, mailer=mailer).auth
+
     args = ("Ana", "ana@my.cspc.edu.ph", "Passw0rd1", "BSCS", "1st Year")
-    assert vm.auth.register(*args).ok
-    second = vm.auth.register(*args)
-    assert not second.ok and "email" in second.errors
+
+    requested = auth.register(*args)
+    assert requested.ok
+
+    sent_email, code = mailer.sent[-1]
+    assert auth.complete_registration(sent_email, code).ok
+
+    second = auth.register(*args)
+    assert not second.ok
+    assert "email" in second.errors
 
 
 def test_login_failures_share_one_message(vm, student):

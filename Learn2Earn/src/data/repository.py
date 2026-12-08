@@ -13,6 +13,7 @@ from data.models import (
     LedgerEntry,
     Note,
     NoteFields,
+    PendingRegistration,
     ReferenceMaterial,
     ResetCode,
     User,
@@ -50,6 +51,11 @@ def _user(row: sqlite3.Row) -> User:
             if "profile_picture" in row.keys()
             else ""
         ) or "",
+        email_verified=(
+            bool(row["email_verified"])
+            if "email_verified" in row.keys()
+            else False
+        ),
     )
 
 
@@ -233,14 +239,24 @@ class Repository:
         course: str = "",
         year_level: str = "",
         role: str = "student",
+        email_verified: bool = False,
     ) -> int:
         """Insert an account and return its id. Raises DuplicateEmailError for a used email."""
         try:
             return self._write(
                 "INSERT INTO users"
-                " (full_name, email, password_hash, salt, course, year_level, role)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (full_name, email.strip().lower(), password_hash, salt, course, year_level, role),
+                " (full_name, email, password_hash, salt, course, year_level, role, email_verified)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    full_name,
+                    email.strip().lower(),
+                    password_hash,
+                    salt,
+                    course,
+                    year_level,
+                    role,
+                    int(email_verified),
+                ),
             )
         except sqlite3.IntegrityError as exc:
             if "users.email" in str(exc):
@@ -291,6 +307,13 @@ class Repository:
         """Enable or disable an account."""
         self._write("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
+    def set_email_verified(self, user_id: int) -> None:
+        """Mark an existing account's email address as verified."""
+        self._write(
+            "UPDATE users SET email_verified = 1 WHERE id = ?",
+            (user_id,),
+        )
+    
     def update_user_profile(
         self,
         user_id: int,
@@ -869,6 +892,86 @@ class Repository:
             (password_hash, salt, user_id),
         )
 
+    # ---- pending student registrations -----------------------------------
+
+    def replace_pending_registration(
+        self,
+        email: str,
+        full_name: str,
+        password_hash: str,
+        salt: str,
+        course: str,
+        year_level: str,
+        code_hash: str,
+        code_salt: str,
+        created_ts: float,
+        expires_ts: float,
+    ) -> None:
+        """Save a new pending registration, replacing any previous request."""
+        self._write(
+            "DELETE FROM pending_registrations WHERE email = ?",
+            (email.strip().lower(),),
+        )
+        self._write(
+            "INSERT INTO pending_registrations "
+            "(email, full_name, password_hash, salt, course, year_level, "
+            "code_hash, code_salt, created_ts, expires_ts) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                email.strip().lower(),
+                full_name,
+                password_hash,
+                salt,
+                course,
+                year_level,
+                code_hash,
+                code_salt,
+                created_ts,
+                expires_ts,
+            ),
+        )
+
+    def get_pending_registration(
+        self, email: str
+    ) -> PendingRegistration | None:
+        """Retrieve a pending registration by email."""
+        row = self._one(
+            "SELECT * FROM pending_registrations WHERE email = ?",
+            (email.strip().lower(),),
+        )
+        if row is None:
+            return None
+
+        return PendingRegistration(
+            id=row["id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            password_hash=row["password_hash"],
+            salt=row["salt"],
+            course=row["course"],
+            year_level=row["year_level"],
+            code_hash=row["code_hash"],
+            code_salt=row["code_salt"],
+            created_ts=row["created_ts"],
+            expires_ts=row["expires_ts"],
+            attempts=row["attempts"],
+        )
+
+    def add_registration_attempt(self, registration_id: int) -> None:
+        """Count one incorrect registration code."""
+        self._write(
+            "UPDATE pending_registrations "
+            "SET attempts = attempts + 1 WHERE id = ?",
+            (registration_id,),
+        )
+
+    def delete_pending_registration(self, email: str) -> None:
+        """Remove a pending registration."""
+        self._write(
+            "DELETE FROM pending_registrations WHERE email = ?",
+            (email.strip().lower(),),
+        )
+    
     # ---- activity log and settings ----------------------------------------
 
     def log_activity(self, actor_id: int | None, action: str, detail: str = "") -> None:

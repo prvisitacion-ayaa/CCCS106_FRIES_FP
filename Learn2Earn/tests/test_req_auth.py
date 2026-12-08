@@ -18,6 +18,19 @@ def _dump(repo) -> str:
     """Every row of the database as text, to prove that a secret is not stored in it."""
     return "\n".join(repo._conn.iterdump())
 
+def _register_and_verify(auth, mailer, full_name, email):
+    """Register a student and complete email verification using the fake mailer."""
+    result = auth.request_registration_verification(
+        full_name, email, GOOD_PASSWORD, "BSCS", "1st Year"
+    )
+    if not result.ok:
+        return result
+
+    sent_email, code = mailer.sent[-1]
+    assert sent_email == email.strip().lower()
+
+    return auth.complete_registration(email, code)
+
 
 # ---- PBKDF2-salted password hashes ------------------------------------------------------
 
@@ -42,15 +55,26 @@ def test_verify_password_accepts_only_the_right_password():
     assert not verify_password("", stored, salt)
 
 
-def test_registered_password_is_never_stored_in_plain_text(vm, repo):
+def test_registered_password_is_never_stored_in_plain_text(repo):
+    mailer = FakeMailer()
+    auth = build_viewmodels(repo, mailer=mailer).auth
+
     for number in (1, 2):
-        result = vm.auth.register(
-            f"Student {number}", f"s{number}@my.cspc.edu.ph", GOOD_PASSWORD, "BSCS", "1st Year"
+        result = _register_and_verify(
+            auth,
+            mailer,
+            f"Student {number}",
+            f"s{number}@my.cspc.edu.ph",
         )
         assert result.ok
+
     first = repo.get_credentials("s1@my.cspc.edu.ph")
     second = repo.get_credentials("s2@my.cspc.edu.ph")
-    assert first.salt != second.salt and first.password_hash != second.password_hash
+
+    assert first.user.email_verified
+    assert second.user.email_verified
+    assert first.salt != second.salt
+    assert first.password_hash != second.password_hash
     assert GOOD_PASSWORD not in _dump(repo)
 
 
@@ -90,34 +114,82 @@ def test_invalid_student_emails(email):
     assert v.student_email_error(email)
 
 
-def test_registration_cannot_create_an_admin_or_use_a_staff_address(vm, repo):
-    result = vm.auth.register("Sneaky", "sneaky@cspc.edu.ph", GOOD_PASSWORD, "BSCS", "1st Year")
-    assert not result.ok and "email" in result.errors
-    vm.auth.register("Ana", "ana@my.cspc.edu.ph", GOOD_PASSWORD, "BSCS", "1st Year")
-    assert repo.get_credentials("ana@my.cspc.edu.ph").user.role == "student"
+def test_student_registration_requires_email_verification(repo):
+    mailer = FakeMailer()
+    auth = build_viewmodels(repo, mailer=mailer).auth
+
+    # Students cannot register using the staff-only domain.
+    invalid = auth.request_registration_verification(
+        "Sneaky", "sneaky@cspc.edu.ph",
+        GOOD_PASSWORD, "BSCS", "1st Year"
+    )
+    assert not invalid.ok
+    assert repo.get_credentials("sneaky@cspc.edu.ph") is None
+
+    # Requesting an OTP must not create the account yet.
+    result = auth.request_registration_verification(
+        "Ana", "ana@my.cspc.edu.ph",
+        GOOD_PASSWORD, "BSCS", "1st Year"
+    )
+    assert result.ok
+    assert repo.get_credentials("ana@my.cspc.edu.ph") is None
+
+    # The account is created only after successful OTP verification.
+    sent_email, code = mailer.sent[-1]
+    assert sent_email == "ana@my.cspc.edu.ph"
+
+    verified = auth.complete_registration("ana@my.cspc.edu.ph", code)
+
+    assert verified.ok
+    user = repo.get_credentials("ana@my.cspc.edu.ph").user
+    assert user.email_verified
+    assert not user.is_admin
     assert repo.count_users("admin") == 0
-
-
+    
 @pytest.mark.parametrize(
     ("password", "valid"),
     [
         ("Passw0rd1", True),
-        ("abcdefg1", True),  # exactly 8 characters
-        ("abcdef1", False),  # 7 characters
-        ("abcdefgh", False),  # no digit
-        ("12345678", False),  # no letter
+        ("abcdefg1", True),
+        ("abcdef1", False),
+        ("abcdefgh", False),
+        ("12345678", False),
         ("", False),
     ],
 )
 def test_password_rules(password, valid):
     assert (v.password_error(password) is None) is valid
 
+def test_email_is_case_insensitive_for_register_and_login(repo):
+    mailer = FakeMailer()
+    auth = build_viewmodels(repo, mailer=mailer).auth
 
-def test_email_is_case_insensitive_for_register_and_login(vm):
-    assert vm.auth.register("Ana", "Ana@My.CSPC.edu.ph", GOOD_PASSWORD, "BSCS", "1st Year").ok
-    assert vm.auth.login("ANA@my.cspc.edu.ph", GOOD_PASSWORD).ok
-    again = vm.auth.register("Ana 2", "ana@my.cspc.edu.ph", GOOD_PASSWORD, "BSCS", "1st Year")
-    assert not again.ok and "email" in again.errors  # same address, different case
+    result = auth.request_registration_verification(
+        "Ana",
+        "Ana@My.CSPC.edu.ph",
+        GOOD_PASSWORD,
+        "BSCS",
+        "1st Year",
+    )
+    assert result.ok
+
+    sent_email, code = mailer.sent[-1]
+    assert sent_email == "ana@my.cspc.edu.ph"
+
+    verified = auth.complete_registration("ANA@MY.CSPC.EDU.PH", code)
+    assert verified.ok
+
+    assert auth.login("ANA@my.cspc.edu.ph", GOOD_PASSWORD).ok
+
+    again = auth.request_registration_verification(
+        "Ana 2",
+        "ana@my.cspc.edu.ph",
+        GOOD_PASSWORD,
+        "BSCS",
+        "1st Year",
+    )
+    assert not again.ok
+    assert "email" in again.errors
 
 
 # ---- first-run administrator setup ------------------------------------------------------

@@ -2,3 +2,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 .venv/
+# Environment variables and secrets
+.env
+.env.*
+!.env.example

@@ -16,6 +16,7 @@ class User:
     is_active: bool
     created_at: str
     profile_picture: str = ""
+    email_verified: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -87,6 +88,23 @@ class ResetCode:
     user_id: int
     code_hash: str
     salt: str
+    created_ts: float
+    expires_ts: float
+    attempts: int
+    
+@dataclass(frozen=True)
+class PendingRegistration:
+    """A student registration awaiting email verification."""
+
+    id: int
+    email: str
+    full_name: str
+    password_hash: str
+    salt: str
+    course: str
+    year_level: str
+    code_hash: str
+    code_salt: str
     created_ts: float
     expires_ts: float
     attempts: int
