@@ -265,6 +265,40 @@ class AuthViewModel:
         """Forget the current user."""
         self._store.clear_session()
 
+    def start_forgot_password(self, email: str) -> Result:
+        """Send the appropriate recovery code without exposing account status."""
+        if error := v.student_email_error(email):
+            return Result.failure(error, {"email": error})
+
+        found = self._repo.get_credentials(email.strip().lower())
+
+        if (
+            found is None
+            or not found.user.is_active
+            or found.user.is_admin
+        ):
+            return Result.success(
+                "If this is an eligible account, a recovery code was sent. "
+                f"It expires in {OTP_MINUTES} minutes."
+            )
+
+        if found.user.email_verified:
+            result = self.request_reset(email)
+            stage = "reset"
+        else:
+            result = self.request_existing_email_verification(email)
+            stage = "verification"
+
+        if not result.ok:
+            return result
+
+        return Result.success(
+            "If this is an eligible account, a recovery code was sent. "
+            f"It expires in {OTP_MINUTES} minutes.",
+            data={"stage": stage},
+        )
+
+    
     # ---- existing account email verification ----------------------------
 
     def request_existing_email_verification(self, email: str) -> Result:
