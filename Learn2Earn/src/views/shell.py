@@ -76,7 +76,10 @@ class Shell:
         self.undo_button = ft.IconButton(
             ft.Icons.UNDO, tooltip="Undo last action", on_click=ctx.guard(lambda _e: ctx.undo())
         )
-        self.theme_button = ft.IconButton(on_click=ctx.toggle_theme, tooltip="Switch theme")
+        self.theme_button = ft.IconButton(
+            on_click=self._toggle_theme,
+            tooltip="Switch theme",
+        )
         self.content = ft.Container(expand=True, padding=16)
         ctx.navigate = self.go
         self._unsubscribe = ctx.vm.store.subscribe(self._on_store_change)
@@ -112,6 +115,17 @@ class Shell:
             return
         if self.narrow:
             self.navigation.selected_index = self._bar_index()
+
+    def _toggle_theme(self, _event=None) -> None:
+        """Switch themes and refresh the current dashboard's theme-dependent colors."""
+        self.ctx.toggle_theme()
+
+         # Refresh the dashboard so its manually assigned colors match the new theme.
+        if self.current_key == "dashboard" and self.view is not None:
+            self.view.refresh()
+
+        self._sync_chrome()
+        self.ctx.page.update()
 
     def _bar_index(self) -> int:
         primary = [d.key for d in self.destinations[:PRIMARY_COUNT]]

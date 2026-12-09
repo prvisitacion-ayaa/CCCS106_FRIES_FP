@@ -177,9 +177,14 @@ def test_toast_shows_an_undo_action_only_when_asked(make_ctx, student):
     ctx = make_ctx(student)
     ctx.toast("plain")
     ctx.toast("with undo", undo=True)
-    plain, with_undo = ctx.page.dialogs
-    assert plain.action is None and with_undo.action == "Undo"
 
+    plain, with_undo = ctx.page.dialogs
+
+    assert plain.action is None
+    assert isinstance(with_undo.action, ft.SnackBarAction)
+    assert with_undo.action.label == "Undo"
+    assert with_undo.action.text_color == ft.Colors.WHITE
+    assert with_undo.bgcolor == "#1455A0"
 
 def test_undo_with_nothing_to_undo_says_so(make_ctx, student):
     ctx = make_ctx(student)
@@ -201,4 +206,4 @@ def test_guard_turns_an_exception_into_a_friendly_toast(make_ctx, student):
 def test_show_result_marks_failures_as_errors(make_ctx, student):
     ctx = make_ctx(student)
     ctx.show_result(types.SimpleNamespace(ok=False, message="nope"))
-    assert ctx.page.dialogs[-1].bgcolor is not None
+    assert ctx.page.dialogs[-1].bgcolor == "#1455A0"

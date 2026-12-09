@@ -11,6 +11,9 @@ from viewmodels.factory import ViewModels
 
 log = logging.getLogger(__name__)
 
+# Shared snackbar color for both light and dark modes.
+SNACKBAR_BG = "#1455A0"
+
 NARROW_WIDTH = 720  # below this width the app switches to the phone layout
 
 
@@ -43,13 +46,26 @@ class ViewContext:
         self.page.update()
 
     def toast(self, message: str, error: bool = False, undo: bool = False) -> None:
-        """Show a snack bar. ``undo`` adds an Undo button wired to the shared undo stack."""
+        """Show a consistently styled snackbar in both light and dark modes."""
+
         snack = ft.SnackBar(
-            content=ft.Text(message, color=ft.Colors.WHITE),
-            bgcolor=ft.Colors.RED_700 if error else None,
-            action="Undo" if undo else None,
-            on_action=(lambda _e: self.undo()) if undo else None,
+            content=ft.Text(
+                message,
+                color=ft.Colors.WHITE,
+            ),
+            bgcolor="#1455A0",
+            action=(
+                ft.SnackBarAction(
+                    label="Undo",
+                    text_color=ft.Colors.WHITE,
+                    bgcolor="#1455A0",
+                    on_click=lambda _e: self.undo(),
+                )
+                if undo
+                else None
+            ),
         )
+
         self.page.show_dialog(snack)
 
     def undo(self) -> None:

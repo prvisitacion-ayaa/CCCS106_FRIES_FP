@@ -84,7 +84,7 @@ class StudentDashboard(BaseView):
                     "#475569" if not dark else "#CBD5E1",
                 ),
             )
-            badge_text_color = ft.Colors.WHITE if (status == "Approved" and not dark) else fg
+            badge_text_color = fg
             status_rows.append(
                 ft.Container(
                     content=ft.Row(
@@ -92,7 +92,12 @@ class StudentDashboard(BaseView):
                             ft.Row(
                                 [
                                     ft.Icon(icon, size=19, color=fg),
-                                    ft.Text(status, size=15, weight=ft.FontWeight.W_500),
+                                    ft.Text(
+                                        status,
+                                        size=15,
+                                        weight=ft.FontWeight.W_500,
+                                        color=fg,
+                                    ),
                                 ],
                                 spacing=10,
                             ),
