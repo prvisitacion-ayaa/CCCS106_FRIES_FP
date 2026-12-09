@@ -4,7 +4,7 @@ import pytest
 
 from data.database import SCHEMA, connect, initialize
 from data.repository import Repository
-from services.security import verify_password
+from services.security import hash_password, verify_password
 from tests.conftest import make_fields
 from viewmodels.factory import build_viewmodels
 
@@ -120,6 +120,81 @@ def test_reset_validates_inputs(auth, student):
 def test_registration_requires_student_domain(vm):
     result = vm.auth.register("Ana", "ana@cspc.edu.ph", "Passw0rd1", "BSCS", "1st Year")
     assert not result.ok and "email" in result.errors
+
+
+# ---- automatic forgot-password recovery -------------------------------------
+
+def test_start_forgot_password_sends_reset_code_for_verified_account(
+    auth, mailer, student
+):
+    result = auth.start_forgot_password(student.email)
+
+    assert result.ok
+    assert result.data == {"stage": "reset"}
+
+    sent_email, code = mailer.sent[-1]
+    assert sent_email == student.email
+
+    assert auth.reset_password(
+        student.email, code, "NewPassw0rd"
+    ).ok
+
+
+def test_start_forgot_password_verifies_unverified_account_first(
+    auth, mailer, repo
+):
+    password_hash, salt = hash_password("Passw0rd1")
+
+    user_id = repo.create_user(
+        "Unverified Student",
+        "unverified@my.cspc.edu.ph",
+        password_hash,
+        salt,
+        "BSCS",
+        "1st Year",
+        email_verified=False,
+    )
+
+    result = auth.start_forgot_password(
+        "unverified@my.cspc.edu.ph"
+    )
+
+    assert result.ok
+    assert result.data == {"stage": "verification"}
+
+    sent_email, verification_code = mailer.sent[-1]
+    assert sent_email == "unverified@my.cspc.edu.ph"
+
+    verified = auth.complete_existing_email_verification(
+        sent_email, verification_code
+    )
+    assert verified.ok
+    assert repo.get_credentials(sent_email).user.email_verified
+
+    reset_result = auth.request_reset(sent_email)
+    assert reset_result.ok
+
+    sent_email, reset_code = mailer.sent[-1]
+    assert sent_email == "unverified@my.cspc.edu.ph"
+
+    assert auth.reset_password(
+        sent_email, reset_code, "NewPassw0rd"
+    ).ok
+
+
+def test_start_forgot_password_does_not_send_mail_for_unknown_account(
+    auth, mailer, student
+):
+    known = auth.start_forgot_password(student.email)
+    unknown = auth.start_forgot_password(
+        "unknown@my.cspc.edu.ph"
+    )
+
+    assert known.ok
+    assert unknown.ok
+    assert known.message == unknown.message
+    assert unknown.data is None
+    assert len(mailer.sent) == 1
 
 
 # ---- attachments -------------------------------------------------------------

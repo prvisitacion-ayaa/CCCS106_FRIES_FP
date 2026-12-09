@@ -155,7 +155,7 @@ def login_screen(
     """Email + password form. ``on_login`` runs after a successful login."""
     email = ft.TextField(
         label="Email",
-        hint_text="emailname@my.cspc.edu.ph",
+        hint_text="username@my.cspc.edu.ph",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         autofocus=True,
     )
@@ -282,7 +282,7 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
     full_name = ft.TextField(label="Full name", prefix_icon=ft.Icons.PERSON_OUTLINE, dense=True)
     email = ft.TextField(
         label="Email",
-        hint_text="emailname@my.cspc.edu.ph",
+        hint_text="username@my.cspc.edu.ph",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         dense=True,
     )
@@ -475,7 +475,7 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
     message = ft.Text("", size=13, text_align=ft.TextAlign.CENTER)
 
     verify_code_button = ft.ElevatedButton(
-        "Verify email",
+        "Verify Code",
         icon=ft.Icons.VERIFIED_OUTLINED,
         height=46,
         visible=False,
@@ -549,20 +549,36 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
 
         ctx.busy(True)
         try:
-            result = ctx.vm.auth.request_existing_email_verification(
+            result = ctx.vm.auth.start_forgot_password(
                 email.value or ""
             )
         finally:
             ctx.busy(False)
 
         if result.ok:
-            resend_stage = "verification"
-            code.label = "6-digit email verification code"
+            stage = (
+                result.data.get("stage", "verification")
+                if result.data
+                else "verification"
+            )
+            resend_stage = stage
+            verify_send_button.visible = False
             code.visible = True
-            verify_code_button.visible = True
+
+            if stage == "verification":
+                code.label = "6-digit email verification code"
+                verify_code_button.visible = True
+                reset_code_button.visible = False
+            else:
+                code.label = "6-digit password reset code"
+                verify_code_button.visible = False
+                reset_fields.visible = True
+                reset_button.visible = True
+
             start_countdown()
 
         show(result)
+
 
     def verify_email(_event=None) -> None:
         nonlocal countdown_id
@@ -644,7 +660,7 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
     reset_button.on_click = ctx.guard(reset)
 
     verify_send_button = ft.ElevatedButton(
-        "Verify existing email",
+        "Send Recovery Code",
         icon=ft.Icons.MARK_EMAIL_READ_OUTLINED,
         height=46,
         on_click=ctx.guard(send_verification),
