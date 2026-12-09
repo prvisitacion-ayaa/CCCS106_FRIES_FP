@@ -1,6 +1,7 @@
 """Login, registration and first-run administrator setup screens."""
 
 import flet as ft
+import asyncio
 import re
 
 import app_info
@@ -450,8 +451,6 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
     return _frame(ctx, form)
 
 
-
-
 def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
     """Verify an existing student email before allowing password reset."""
     email = ft.TextField(
@@ -461,10 +460,10 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         autofocus=True,
     )
     code = ft.TextField(
-    label="6-digit verification code",
-    prefix_icon=ft.Icons.PIN_OUTLINED,
-    max_length=6,
-    visible=False,
+        label="6-digit verification code",
+        prefix_icon=ft.Icons.PIN_OUTLINED,
+        max_length=6,
+        visible=False,
     )
     password = ft.TextField(
         label="New password",
@@ -476,23 +475,39 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
     message = ft.Text("", size=13, text_align=ft.TextAlign.CENTER)
 
     verify_code_button = ft.ElevatedButton(
-        "Verify email", icon=ft.Icons.VERIFIED_OUTLINED,
-        height=46, visible=False
+        "Verify email",
+        icon=ft.Icons.VERIFIED_OUTLINED,
+        height=46,
+        visible=False,
     )
     reset_code_button = ft.ElevatedButton(
-        "Send password reset code", icon=ft.Icons.SEND,
-        height=46, visible=False
+        "Send password reset code",
+        icon=ft.Icons.SEND,
+        height=46,
+        visible=False,
+    )
+    resend_button = ft.OutlinedButton(
+        "Resend Code",
+        icon=ft.Icons.REFRESH,
+        height=40,
+        visible=False,
+        disabled=True,
     )
     reset_button = ft.ElevatedButton(
-        "Reset password", icon=ft.Icons.LOCK_RESET,
-        height=46, visible=False
+        "Reset password",
+        icon=ft.Icons.LOCK_RESET,
+        height=46,
+        visible=False,
     )
 
     reset_fields = ft.Column(
-    [password],
-    visible=False,
-    spacing=10,
+        [password],
+        visible=False,
+        spacing=10,
     )
+
+    resend_stage = "verification"
+    countdown_id = 0
 
     def show(result) -> None:
         message.value = result.message
@@ -504,7 +519,34 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         password.error = result.errors.get("password")
         ctx.page.update()
 
+    async def run_countdown(task_id: int) -> None:
+        for remaining in range(60, 0, -1):
+            if task_id != countdown_id:
+                return
+
+            resend_button.content = f"Resend Code ({remaining}s)"
+            ctx.page.update()
+            await asyncio.sleep(1)
+
+        if task_id == countdown_id:
+            resend_button.content = "Resend Code"
+            resend_button.disabled = False
+            ctx.page.update()
+
+    def start_countdown() -> None:
+        nonlocal countdown_id
+        countdown_id += 1
+
+        resend_button.visible = True
+        resend_button.disabled = True
+        resend_button.content = "Resend Code (60s)"
+        ctx.page.update()
+
+        ctx.page.run_task(run_countdown, countdown_id)
+
     def send_verification(_event=None) -> None:
+        nonlocal resend_stage
+
         ctx.busy(True)
         try:
             result = ctx.vm.auth.request_existing_email_verification(
@@ -514,13 +556,17 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
             ctx.busy(False)
 
         if result.ok:
+            resend_stage = "verification"
             code.label = "6-digit email verification code"
             code.visible = True
             verify_code_button.visible = True
+            start_countdown()
 
         show(result)
 
     def verify_email(_event=None) -> None:
+        nonlocal countdown_id
+
         ctx.busy(True)
         try:
             result = ctx.vm.auth.complete_existing_email_verification(
@@ -531,6 +577,8 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
             ctx.busy(False)
 
         if result.ok:
+            countdown_id += 1
+            resend_button.visible = False
             verify_code_button.visible = False
             reset_code_button.visible = True
             code.value = ""
@@ -539,6 +587,8 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         show(result)
 
     def send_reset_code(_event=None) -> None:
+        nonlocal resend_stage
+
         ctx.busy(True)
         try:
             result = ctx.vm.auth.request_reset(email.value or "")
@@ -546,9 +596,28 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
             ctx.busy(False)
 
         if result.ok:
+            resend_stage = "reset"
             code.label = "6-digit password reset code"
             reset_fields.visible = True
             reset_button.visible = True
+            start_countdown()
+
+        show(result)
+
+    def resend_code(_event=None) -> None:
+        ctx.busy(True)
+        try:
+            if resend_stage == "verification":
+                result = ctx.vm.auth.request_existing_email_verification(
+                    email.value or ""
+                )
+            else:
+                result = ctx.vm.auth.request_reset(email.value or "")
+        finally:
+            ctx.busy(False)
+
+        if result.ok:
+            start_countdown()
 
         show(result)
 
@@ -571,6 +640,7 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
 
     verify_code_button.on_click = ctx.guard(verify_email)
     reset_code_button.on_click = ctx.guard(send_reset_code)
+    resend_button.on_click = ctx.guard(resend_code)
     reset_button.on_click = ctx.guard(reset)
 
     verify_send_button = ft.ElevatedButton(
@@ -598,6 +668,7 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
                 code,
                 verify_code_button,
                 reset_code_button,
+                resend_button,
                 reset_fields,
                 reset_button,
                 message,

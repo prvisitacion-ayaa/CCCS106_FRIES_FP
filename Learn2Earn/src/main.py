@@ -5,6 +5,7 @@ import logging
 import flet as ft
 
 import app_info
+from pathlib import Path
 from data import paths
 from data.env_file import load_env_file
 from data.repository import Repository
@@ -28,7 +29,7 @@ def configure_logging() -> None:
 
 def main(page: ft.Page) -> None:
     """Build the app on the given page."""
-    load_env_file()  # SMTP settings etc. from a .env file in the folder you launch from
+    load_env_file(Path(__file__).resolve().parent.parent / ".env")  # SMTP settings etc. from a .env file in the folder you launch from
     configure_logging()
     page.title = f"{app_info.APP_NAME} {app_info.APP_VERSION}"
     page.padding = 0
