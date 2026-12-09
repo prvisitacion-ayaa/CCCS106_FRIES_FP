@@ -451,20 +451,24 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
     return _frame(ctx, form)
 
 
+
 def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
-    """Verify an existing student email before allowing password reset."""
+    """Verify the recovery code before allowing a student to reset their password."""
     email = ft.TextField(
         label="Student email",
         hint_text="username@my.cspc.edu.ph",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         autofocus=True,
     )
+
     code = ft.TextField(
         label="6-digit verification code",
         prefix_icon=ft.Icons.PIN_OUTLINED,
         max_length=6,
+        keyboard_type=ft.KeyboardType.NUMBER,
         visible=False,
     )
+
     password = ft.TextField(
         label="New password",
         helper="At least 8 characters with a letter and a number.",
@@ -472,6 +476,14 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         can_reveal_password=True,
         prefix_icon=ft.Icons.LOCK_OUTLINED,
     )
+
+    confirm_password = ft.TextField(
+        label="Confirm new password",
+        password=True,
+        can_reveal_password=True,
+        prefix_icon=ft.Icons.LOCK_OUTLINED,
+    )
+
     message = ft.Text("", size=13, text_align=ft.TextAlign.CENTER)
 
     verify_code_button = ft.ElevatedButton(
@@ -480,12 +492,14 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         height=46,
         visible=False,
     )
+
     reset_code_button = ft.ElevatedButton(
-        "Send password reset code",
+        "Send Password Reset Code",
         icon=ft.Icons.SEND,
         height=46,
         visible=False,
     )
+
     resend_button = ft.OutlinedButton(
         "Resend Code",
         icon=ft.Icons.REFRESH,
@@ -493,15 +507,16 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         visible=False,
         disabled=True,
     )
+
     reset_button = ft.ElevatedButton(
-        "Reset password",
+        "Change Password",
         icon=ft.Icons.LOCK_RESET,
         height=46,
         visible=False,
     )
 
     reset_fields = ft.Column(
-        [password],
+        [password, confirm_password],
         visible=False,
         spacing=10,
     )
@@ -514,9 +529,13 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         message.color = (
             ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
         )
-        email.error = result.errors.get("email")
-        code.error = result.errors.get("code")
-        password.error = result.errors.get("password")
+
+        errors = getattr(result, "errors", {}) or {}
+        email.error = errors.get("email")
+        code.error = errors.get("code")
+        password.error = errors.get("password")
+        confirm_password.error = None
+
         ctx.page.update()
 
     async def run_countdown(task_id: int) -> None:
@@ -561,9 +580,15 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
                 if result.data
                 else "verification"
             )
+
             resend_stage = stage
             verify_send_button.visible = False
+            email.read_only = True
             code.visible = True
+            code.value = ""
+
+            reset_fields.visible = False
+            reset_button.visible = False
 
             if stage == "verification":
                 code.label = "6-digit email verification code"
@@ -571,14 +596,12 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
                 reset_code_button.visible = False
             else:
                 code.label = "6-digit password reset code"
-                verify_code_button.visible = False
-                reset_fields.visible = True
-                reset_button.visible = True
+                verify_code_button.visible = True
+                reset_code_button.visible = False
 
             start_countdown()
 
         show(result)
-
 
     def verify_email(_event=None) -> None:
         nonlocal countdown_id
@@ -614,9 +637,45 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         if result.ok:
             resend_stage = "reset"
             code.label = "6-digit password reset code"
+            code.value = ""
+            code.visible = True
+
+            verify_code_button.visible = True
+            reset_code_button.visible = False
+
+            reset_fields.visible = False
+            reset_button.visible = False
+
+            password.value = ""
+            confirm_password.value = ""
+
+            start_countdown()
+
+        show(result)
+
+    def verify_reset_code(_event=None) -> None:
+        nonlocal countdown_id
+
+        ctx.busy(True)
+        try:
+            result = ctx.vm.auth.verify_reset_code(
+                email.value or "",
+                code.value or "",
+            )
+        finally:
+            ctx.busy(False)
+
+        if result.ok:
+            countdown_id += 1
+            code.visible = False
+            verify_code_button.visible = False
+            resend_button.visible = False
+
             reset_fields.visible = True
             reset_button.visible = True
-            start_countdown()
+
+            password.value = ""
+            confirm_password.value = ""
 
         show(result)
 
@@ -628,16 +687,35 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
                     email.value or ""
                 )
             else:
-                result = ctx.vm.auth.request_reset(email.value or "")
+                result = ctx.vm.auth.request_reset(
+                    email.value or ""
+                )
         finally:
             ctx.busy(False)
 
         if result.ok:
+            code.value = ""
+            code.visible = True
+            verify_code_button.visible = True
+            reset_fields.visible = False
+            reset_button.visible = False
             start_countdown()
 
         show(result)
 
     def reset(_event=None) -> None:
+        if not password.value:
+            password.error = "New password is required."
+            ctx.page.update()
+            return
+
+        if password.value != confirm_password.value:
+            confirm_password.error = "Passwords do not match."
+            ctx.page.update()
+            return
+
+        confirm_password.error = None
+
         ctx.busy(True)
         try:
             result = ctx.vm.auth.reset_password(
@@ -654,7 +732,9 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
             show_login()
             ctx.toast(result.message)
 
-    verify_code_button.on_click = ctx.guard(verify_email)
+    verify_code_button.on_click = ctx.guard(
+        verify_reset_code
+    )
     reset_code_button.on_click = ctx.guard(send_reset_code)
     resend_button.on_click = ctx.guard(resend_code)
     reset_button.on_click = ctx.guard(reset)
@@ -699,4 +779,5 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         padding=24,
         width=fit_width(ctx.page, 470),
     )
+
     return _frame(ctx, form)
