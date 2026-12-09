@@ -37,13 +37,23 @@ class AuthViewModel:
         """True on a fresh database that has no administrator yet."""
         return not self._repo.has_admin()
 
+
     def register(
         self, full_name: str, email: str, password: str, course: str, year_level: str
     ) -> Result:
-        """Create a student account after validating every field."""
+        """Begin student registration by requesting email verification."""
+        return self.request_registration_verification(
+            full_name, email, password, course, year_level
+        )
+
+    def request_registration_verification(
+        self, full_name: str, email: str, password: str, course: str, year_level: str
+    ) -> Result:
+        """Validate student details and email a registration OTP."""
         errors = v.collect(
             full_name=v.first_error(
-                v.required(full_name, "Full name"), v.max_length(full_name, "Full name", 80)
+                v.required(full_name, "Full name"),
+                v.max_length(full_name, "Full name", 80),
             ),
             email=v.student_email_error(email),
             password=v.password_error(password),
@@ -52,7 +62,130 @@ class AuthViewModel:
         )
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
-        return self._create(full_name, email, password, course, year_level, "student")
+
+        email = email.strip().lower()
+
+        if self._repo.get_credentials(email):
+            return Result.failure(
+                "That email is already registered.",
+                {"email": "This email is already registered."},
+            )
+
+        if not self._mailer.is_configured:
+            return Result.failure(
+                "Email sending is not set up on this device. "
+                "Please contact the administrator."
+            )
+
+        now = self._clock()
+        pending = self._repo.get_pending_registration(email)
+
+        if pending and now - pending.created_ts < RESEND_SECONDS:
+            wait = int(RESEND_SECONDS - (now - pending.created_ts)) + 1
+            return Result.failure(
+                f"Please wait {wait} seconds before requesting another code."
+            )
+
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        code_hash, code_salt = hash_password(code)
+        password_hash, password_salt = hash_password(password)
+
+        self._repo.replace_pending_registration(
+            email,
+            full_name.strip(),
+            password_hash,
+            password_salt,
+            course.strip(),
+            year_level.strip(),
+            code_hash,
+            code_salt,
+            now,
+            now + OTP_MINUTES * 60,
+        )
+
+        if not self._mailer.send_verification_otp(email, code, OTP_MINUTES):
+            self._repo.delete_pending_registration(email)
+            return Result.failure(
+                "The verification email could not be sent. Please try again later."
+            )
+
+        return Result.success(
+            f"A verification code was sent to {email}. "
+            f"It expires in {OTP_MINUTES} minutes."
+        )
+
+    def complete_registration(self, email: str, code: str) -> Result:
+        """Create a verified student account after checking its email OTP."""
+        errors = v.collect(
+            email=v.student_email_error(email),
+            code=(
+                None
+                if re.fullmatch(r"\d{6}", code.strip())
+                else "Enter the 6-digit code."
+            ),
+        )
+        if errors:
+            return Result.failure("Please fix the highlighted fields.", errors)
+
+        email = email.strip().lower()
+        pending = self._repo.get_pending_registration(email)
+
+        invalid = Result.failure(
+            "The verification code is invalid or has expired.",
+            {"code": "The verification code is invalid or has expired."},
+        )
+
+        if pending is None:
+            return invalid
+
+        now = self._clock()
+
+        if now > pending.expires_ts:
+            self._repo.delete_pending_registration(email)
+            return invalid
+
+        if pending.attempts >= MAX_RESET_ATTEMPTS:
+            self._repo.delete_pending_registration(email)
+            return Result.failure(
+                "Too many incorrect attempts. Please register again."
+            )
+
+        if not verify_password(code.strip(), pending.code_hash, pending.code_salt):
+            self._repo.add_registration_attempt(pending.id)
+
+            if pending.attempts + 1 >= MAX_RESET_ATTEMPTS:
+                self._repo.delete_pending_registration(email)
+                return Result.failure(
+                    "Too many incorrect attempts. Please register again."
+                )
+
+            return invalid
+
+        try:
+            user_id = self._repo.create_user(
+                pending.full_name,
+                pending.email,
+                pending.password_hash,
+                pending.salt,
+                pending.course,
+                pending.year_level,
+                "student",
+                email_verified=True,
+            )
+        except DuplicateEmailError:
+            self._repo.delete_pending_registration(email)
+            return Result.failure(
+                "That email is already registered.",
+                {"email": "This email is already registered."},
+            )
+
+        self._repo.delete_pending_registration(email)
+        self._repo.log_activity(
+            user_id, "New student registered", pending.full_name
+        )
+        self._store.notify("users")
+
+        return Result.success("Email verified! Your account has been created. You can log in now.")
 
     def create_admin(self, full_name: str, email: str, password: str) -> Result:
         """Create the first administrator. Refused once an administrator exists."""
@@ -132,6 +265,123 @@ class AuthViewModel:
         """Forget the current user."""
         self._store.clear_session()
 
+    # ---- existing account email verification ----------------------------
+
+    def request_existing_email_verification(self, email: str) -> Result:
+        """Send an email verification code to an existing student account."""
+        if error := v.student_email_error(email):
+            return Result.failure(error, {"email": error})
+
+        if not self._mailer.is_configured:
+            return Result.failure(
+                "Email sending is not set up on this device. "
+                "Please contact the administrator."
+            )
+
+        generic = Result.success(
+            "If this is an eligible account, a verification code was sent. "
+            f"It expires in {OTP_MINUTES} minutes."
+        )
+
+        found = self._repo.get_credentials(email)
+
+        if (
+            found is None
+            or not found.user.is_active
+            or found.user.is_admin
+            or found.user.email_verified
+        ):
+            return generic
+
+        now = self._clock()
+        pending = self._repo.get_reset_code(found.user.id)
+
+        if pending and now - pending.created_ts < RESEND_SECONDS:
+            wait = int(RESEND_SECONDS - (now - pending.created_ts)) + 1
+            return Result.failure(
+                f"Please wait {wait} seconds before requesting another code."
+            )
+
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        code_hash, salt = hash_password(code)
+
+        self._repo.replace_reset_code(
+            found.user.id,
+            code_hash,
+            salt,
+            now,
+            now + OTP_MINUTES * 60,
+        )
+
+        if not self._mailer.send_verification_otp(
+            found.user.email, code, OTP_MINUTES
+        ):
+            self._repo.delete_reset_codes(found.user.id)
+            return Result.failure(
+                "The verification email could not be sent. Please try again later."
+            )
+
+        return generic
+
+    def complete_existing_email_verification(
+        self, email: str, code: str
+    ) -> Result:
+        """Verify an existing student's email using the emailed code."""
+        errors = v.collect(
+            email=v.student_email_error(email),
+            code=None if re.fullmatch(r"\d{6}", code.strip()) else
+            "Enter the 6-digit code.",
+        )
+
+        if errors:
+            return Result.failure("Please fix the highlighted fields.", errors)
+
+        invalid = Result.failure(
+            "The verification code is invalid or has expired.",
+            {"code": "The verification code is invalid or has expired."},
+        )
+
+        found = self._repo.get_credentials(email)
+
+        if (
+            found is None
+            or not found.user.is_active
+            or found.user.is_admin
+            or found.user.email_verified
+        ):
+            return invalid
+
+        pending = self._repo.get_reset_code(found.user.id)
+
+        if pending is None:
+            return invalid
+
+        if self._clock() > pending.expires_ts:
+            self._repo.delete_reset_codes(found.user.id)
+            return invalid
+
+        if pending.attempts >= MAX_RESET_ATTEMPTS:
+            self._repo.delete_reset_codes(found.user.id)
+            return Result.failure(
+                "Too many incorrect attempts. Please request a new code."
+            )
+
+        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+            self._repo.add_reset_attempt(pending.id)
+            return invalid
+
+        self._repo.set_email_verified(found.user.id)
+        self._repo.delete_reset_codes(found.user.id)
+        self._repo.log_activity(
+            found.user.id,
+            "Email verified",
+            found.user.full_name,
+        )
+
+        return Result.success(
+            "Email verified successfully. You can now use Forgot Password."
+        )
+    
     # ---- forgot password (one-time code by email) -------------------------
 
     def request_reset(self, email: str) -> Result:
@@ -151,7 +401,12 @@ class AuthViewModel:
             f"It expires in {OTP_MINUTES} minutes."
         )
         found = self._repo.get_credentials(email)
-        if found is None or not found.user.is_active or found.user.is_admin:
+        if (
+            found is None
+            or not found.user.is_active
+            or found.user.is_admin
+            or not found.user.email_verified
+        ):
             return generic
         now = self._clock()
         pending = self._repo.get_reset_code(found.user.id)
@@ -180,7 +435,13 @@ class AuthViewModel:
         )
         found = self._repo.get_credentials(email)
         pending = self._repo.get_reset_code(found.user.id) if found else None
-        if found is None or pending is None:
+        if (
+            found is None
+            or not found.user.is_active
+            or found.user.is_admin
+            or not found.user.email_verified
+            or pending is None
+        ):
             return invalid
         if self._clock() > pending.expires_ts:
             self._repo.delete_reset_codes(found.user.id)

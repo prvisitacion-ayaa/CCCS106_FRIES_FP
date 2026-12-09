@@ -45,7 +45,16 @@ def vm(repo) -> ViewModels:
 
 def _add_user(repo, name, email, role="student"):
     password_hash, salt = hash_password("Password1")
-    return repo.create_user(name, email, password_hash, salt, "BSCS", "1st Year", role)
+    return repo.create_user(
+        name,
+        email,
+        password_hash,
+        salt,
+        "BSCS",
+        "1st Year",
+        role,
+        email_verified=(role == "student"),
+    )
 
 
 @pytest.fixture

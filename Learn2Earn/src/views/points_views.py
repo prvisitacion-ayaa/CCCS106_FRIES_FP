@@ -8,6 +8,7 @@ from views.base import BaseView
 from views.components import bar_row, card, empty_state, muted, page_header
 
 
+
 class PointsView(BaseView):
     """Balance, history and premium feature redemption."""
 
@@ -21,19 +22,35 @@ class PointsView(BaseView):
         """Redraw this screen from current state."""
         vm = self.ctx.vm.points
         unlocked = vm.unlocked_keys()
+        subscriptions = vm.subscriptions()
         history = vm.history()
+
+        # Keep the latest active redemption for each feature.
+        active_by_feature = {}
+        for subscription in subscriptions:
+            active_by_feature.setdefault(
+                subscription["feature_key"], subscription
+            )
+
         self.root.controls = [
             page_header(
-                "Learn Points", "Earn points when your notes are approved. Spend them on features."
+                "Learn Points",
+                "Earn points when your notes are approved. Spend them on features."
             ),
             card(
                 ft.Row(
                     [
-                        ft.Icon(ft.Icons.STARS, color=ft.Colors.AMBER_700, size=44),
+                        ft.Icon(
+                            ft.Icons.STARS,
+                            color=ft.Colors.AMBER_700,
+                            size=44,
+                        ),
                         ft.Column(
                             [
                                 ft.Text(
-                                    f"{vm.balance} Learn Points", size=26, weight=ft.FontWeight.BOLD
+                                    f"{vm.balance} Learn Points",
+                                    size=26,
+                                    weight=ft.FontWeight.BOLD,
                                 ),
                                 muted(
                                     f"{rewards.BASE_APPROVAL_POINTS} points per approved note, "
@@ -47,9 +64,19 @@ class PointsView(BaseView):
                     spacing=14,
                 )
             ),
-            page_header("Premium feature redemption", "Points are used only inside this platform."),
+            page_header(
+                "Premium Features",
+                "Choose a subscription duration. Prices are paid using Learn Points."
+            ),
             ft.ResponsiveRow(
-                [self._feature_card(f, f.key in unlocked) for f in rewards.FEATURES], run_spacing=12
+                [
+                    self._feature_card(
+                        feature,
+                        active_by_feature.get(feature.key),
+                    )
+                    for feature in rewards.FEATURES
+                ],
+                run_spacing=12,
             ),
             page_header("Contribution history"),
             *(
@@ -57,109 +84,219 @@ class PointsView(BaseView):
                     ft.ListTile(
                         leading=ft.Icon(
                             ft.Icons.ADD_CIRCLE_OUTLINE
-                            if e.delta > 0
+                            if entry.delta > 0
                             else ft.Icons.REMOVE_CIRCLE_OUTLINE,
-                            color=ft.Colors.GREEN_600 if e.delta > 0 else ft.Colors.RED_400,
+                            color=(
+                                ft.Colors.GREEN_600
+                                if entry.delta > 0
+                                else ft.Colors.RED_400
+                            ),
                         ),
-                        title=ft.Text(e.reason),
-                        subtitle=ft.Text(e.created_at),
-                        trailing=ft.Text(f"{e.delta:+d}", weight=ft.FontWeight.BOLD),
+                        title=ft.Text(entry.reason),
+                        subtitle=ft.Text(entry.created_at),
+                        trailing=ft.Text(
+                            f"{entry.delta:+d}",
+                            weight=ft.FontWeight.BOLD,
+                        ),
                     )
-                    for e in history
+                    for entry in history
                 ]
                 or [empty_state("No points activity yet.")]
             ),
         ]
 
-    
-    def _show_feature_details(self, feature: rewards.PremiumFeature, owned: bool) -> None:
-        """Show the selected premium feature's details."""
+    def _show_feature_details(
+        self,
+        feature: rewards.PremiumFeature,
+        subscription: dict | None,
+    ) -> None:
+        """Show feature details and subscription duration choices."""
+
+        owned = subscription is not None
 
         def close(_e=None):
             self.ctx.page.pop_dialog()
 
+        selected_duration = rewards.DEFAULT_DURATION
+
+        price_text = ft.Text(
+            f"{feature.price_for(selected_duration)} Learn Points",
+            color=ft.Colors.AMBER_800,
+            weight=ft.FontWeight.BOLD,
+            size=18,
+        )
+
+        duration_dropdown = ft.Dropdown(
+            label="Subscription duration",
+            width=350,
+            options=[
+                ft.dropdown.Option(key=key, text=label)
+                for key, label in rewards.DURATIONS
+            ],
+            value=selected_duration,
+            disabled=owned,
+        )
+
+        def update_price(e):
+            nonlocal selected_duration
+
+            selected_duration = e.control.value
+            cost = feature.price_for(selected_duration)
+
+            price_text.value = f"{cost} Learn Points"
+            redeem_button.text = f"Subscribe for {cost} points"
+            self.ctx.page.update()
+
+        duration_dropdown.on_select = update_price
+
         def redeem(_e=None):
             close()
-            self.ctx.show_result(self.ctx.vm.points.redeem(feature.key))
+            result = self.ctx.vm.points.redeem(
+                feature.key,
+                selected_duration,
+            )
+            self.ctx.show_result(result)
             self.refresh()
             self.ctx.page.update()
 
+        if owned:
+            expires_at = subscription["expires_at"]
+
+            if expires_at is None:
+                status_message = (
+                    "Active — permanent legacy unlock. "
+                    "This previous redemption has no expiration."
+                )
+            else:
+                status_message = (
+                    f"Active until {expires_at} UTC. "
+                    "You can subscribe again after expiration."
+                )
+        else:
+            status_message = (
+                "Choose a duration below. Your subscription starts when "
+                "you redeem it."
+            )
+
+        redeem_button = ft.ElevatedButton(
+            "Already active" if owned else (
+                f"Subscribe for {feature.price_for(selected_duration)} points"
+            ),
+            icon=ft.Icons.CHECK if owned else ft.Icons.LOCK_OPEN,
+            disabled=owned,
+            on_click=redeem,
+        )
+
         icon = getattr(ft.Icons, feature.icon, ft.Icons.STAR)
+
+        content_controls = [
+            ft.Text(feature.description, size=14),
+            ft.Divider(),
+            ft.Text(
+                "Subscription duration",
+                weight=ft.FontWeight.BOLD,
+            ),
+            duration_dropdown,
+            price_text,
+            muted(status_message),
+        ]
 
         self.ctx.page.show_dialog(
             ft.AlertDialog(
                 modal=True,
                 title=ft.Row(
                     [
-                        ft.Icon(icon, color=ft.Colors.PRIMARY, size=28),
-                        ft.Text(feature.name, weight=ft.FontWeight.BOLD, expand=True),
+                        ft.Icon(
+                            icon,
+                            color=ft.Colors.PRIMARY,
+                            size=28,
+                        ),
+                        ft.Text(
+                            feature.name,
+                            weight=ft.FontWeight.BOLD,
+                            expand=True,
+                        ),
                     ],
                     spacing=10,
                 ),
                 content=ft.Container(
                     width=400,
                     content=ft.Column(
-                        [
-                            ft.Text(feature.description, size=14),
-                            ft.Divider(),
-                            ft.Text(
-                                f"{feature.cost} Learn Points",
-                                color=ft.Colors.AMBER_800,
-                                weight=ft.FontWeight.BOLD,
-                                size=16,
-                            ),
-                            muted(
-                                "Already unlocked. You can use this feature in the platform."
-                                if owned
-                                else "Unlock this feature using your earned Learn Points."
-                            ),
-                        ],
+                        content_controls,
                         tight=True,
                         spacing=12,
                     ),
                 ),
                 actions=[
                     ft.TextButton("Close", on_click=close),
-                    ft.ElevatedButton(
-                        "Unlocked" if owned else f"Unlock for {feature.cost} points",
-                        icon=ft.Icons.CHECK if owned else ft.Icons.LOCK_OPEN,
-                        disabled=owned,
-                        on_click=redeem,
-                    ),
+                    redeem_button,
                 ],
             )
         )
 
-    
-    def _feature_card(self, feature: rewards.PremiumFeature, owned: bool) -> ft.Container:
-        button = ft.ElevatedButton(
-            "Unlocked" if owned else f"Unlock for {feature.cost} points",
-            icon=ft.Icons.CHECK if owned else ft.Icons.LOCK_OPEN,
-            disabled=owned,
-            on_click=self.ctx.guard(
-                lambda _e: self.ctx.show_result(self.ctx.vm.points.redeem(feature.key))
-            ),
-        )
+    def _feature_card(
+        self,
+        feature: rewards.PremiumFeature,
+        subscription: dict | None,
+    ) -> ft.Container:
+        """Build a clickable premium feature card."""
+
+        owned = subscription is not None
         icon = getattr(ft.Icons, feature.icon, ft.Icons.STAR)
+
+        if owned:
+            expires_at = subscription["expires_at"]
+
+            if expires_at is None:
+                status = "Active — Permanent legacy unlock"
+            else:
+                status = f"Active until {expires_at} UTC"
+
+            status_color = ft.Colors.GREEN_700
+        else:
+            status = "Not subscribed"
+            status_color = ft.Colors.GREY_600
+
         return card(
             ft.Column(
                 [
-                    ft.Icon(icon, size=30, color=ft.Colors.PRIMARY),
-                    ft.Text(feature.name, weight=ft.FontWeight.BOLD),
+                    ft.Icon(
+                        icon,
+                        size=30,
+                        color=ft.Colors.PRIMARY,
+                    ),
+                    ft.Text(
+                        feature.name,
+                        weight=ft.FontWeight.BOLD,
+                    ),
                     muted(feature.description),
                     ft.Text(
-                        f"{feature.cost} Learn Points",
+                        f"Starting at {feature.price_for(rewards.DEFAULT_DURATION)} Learn Points",
                         color=ft.Colors.AMBER_800,
                         weight=ft.FontWeight.BOLD,
                     ),
-                    button,
+                    ft.Text(
+                        status,
+                        color=status_color,
+                        size=12,
+                        weight=ft.FontWeight.BOLD,
+                    ),
+                    ft.Text(
+                        "Select card to view subscription options",
+                        size=12,
+                        color=ft.Colors.GREY_500,
+                    ),
                 ],
                 spacing=8,
             ),
             col={"xs": 12, "md": 4},
-             on_click=lambda _e: self._show_feature_details(feature, owned),
+            on_click=lambda _e: self._show_feature_details(
+                feature,
+                subscription,
+            ),
             ink=True,
         )
+
 
 
 class AccuracyView(BaseView):

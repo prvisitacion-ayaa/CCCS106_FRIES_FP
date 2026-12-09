@@ -3,6 +3,8 @@
 import sqlite3
 import threading
 from pathlib import Path
+import calendar
+from datetime import datetime, timedelta, timezone
 
 from data.database import connect, initialize
 from data.models import (
@@ -11,6 +13,7 @@ from data.models import (
     LedgerEntry,
     Note,
     NoteFields,
+    PendingRegistration,
     ReferenceMaterial,
     ResetCode,
     User,
@@ -48,6 +51,11 @@ def _user(row: sqlite3.Row) -> User:
             if "profile_picture" in row.keys()
             else ""
         ) or "",
+        email_verified=(
+            bool(row["email_verified"])
+            if "email_verified" in row.keys()
+            else False
+        ),
     )
 
 
@@ -231,14 +239,24 @@ class Repository:
         course: str = "",
         year_level: str = "",
         role: str = "student",
+        email_verified: bool = False,
     ) -> int:
         """Insert an account and return its id. Raises DuplicateEmailError for a used email."""
         try:
             return self._write(
                 "INSERT INTO users"
-                " (full_name, email, password_hash, salt, course, year_level, role)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (full_name, email.strip().lower(), password_hash, salt, course, year_level, role),
+                " (full_name, email, password_hash, salt, course, year_level, role, email_verified)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    full_name,
+                    email.strip().lower(),
+                    password_hash,
+                    salt,
+                    course,
+                    year_level,
+                    role,
+                    int(email_verified),
+                ),
             )
         except sqlite3.IntegrityError as exc:
             if "users.email" in str(exc):
@@ -289,6 +307,13 @@ class Repository:
         """Enable or disable an account."""
         self._write("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
+    def set_email_verified(self, user_id: int) -> None:
+        """Mark an existing account's email address as verified."""
+        self._write(
+            "UPDATE users SET email_verified = 1 WHERE id = ?",
+            (user_id,),
+        )
+    
     def update_user_profile(
         self,
         user_id: int,
@@ -649,38 +674,125 @@ class Repository:
             for r in rows
         ]
 
-    def redeem(self, user_id: int, feature_key: str, cost: int, label: str) -> None:
-        """Spend points on a premium feature atomically.
+    def redeem(
+        self,
+        user_id: int,
+        feature_key: str,
+        cost: int,
+        label: str,
+        duration: str = "1_week",
+    ) -> None:
+        """Spend points on a premium subscription atomically.
 
-        Raises InsufficientPointsError or AlreadyRedeemedError; nothing is saved in that case.
+        Legacy unlocks remain permanent. New subscriptions can be purchased
+        again after their previous subscription expires.
         """
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        redeemed_at = now.strftime("%Y-%m-%d %H:%M:%S")
+
+        # Calculate the subscription expiration.
+        if duration == "1_week":
+            expires = now + timedelta(days=7)
+        else:
+            month_counts = {
+                "1_month": 1,
+                "3_months": 3,
+                "6_months": 6,
+                "1_year": 12,
+            }
+
+            if duration not in month_counts:
+                raise ValueError(f"Unknown subscription duration: {duration}")
+
+            months = month_counts[duration]
+            month_index = now.month - 1 + months
+            year = now.year + month_index // 12
+            month = month_index % 12 + 1
+            day = min(now.day, calendar.monthrange(year, month)[1])
+
+            expires = now.replace(year=year, month=month, day=day)
+
+        expires_at = expires.strftime("%Y-%m-%d %H:%M:%S")
+
         with self._lock, self._conn:
+            # Prevent another purchase while the feature is still active.
+            existing = self._conn.execute(
+                """
+                SELECT id FROM redemptions
+                WHERE user_id = ?
+                  AND feature_key = ?
+                  AND (expires_at IS NULL OR expires_at > datetime('now'))
+                LIMIT 1
+                """,
+                (user_id, feature_key),
+            ).fetchone()
+
+            if existing:
+                raise AlreadyRedeemedError(feature_key)
+
             balance = self._conn.execute(
-                "SELECT COALESCE(SUM(delta), 0) FROM points_ledger WHERE user_id = ?", (user_id,)
+                "SELECT COALESCE(SUM(delta), 0) FROM points_ledger WHERE user_id = ?",
+                (user_id,),
             ).fetchone()[0]
+
             if balance < cost:
                 raise InsufficientPointsError(feature_key)
-            try:
-                self._conn.execute(
-                    "INSERT INTO redemptions (user_id, feature_key, cost) VALUES (?, ?, ?)",
-                    (user_id, feature_key, cost),
+
+            self._conn.execute(
+                """
+                INSERT INTO redemptions (
+                    user_id, feature_key, cost, duration,
+                    redeemed_at, expires_at
                 )
-            except sqlite3.IntegrityError as exc:
-                raise AlreadyRedeemedError(feature_key) from exc
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, feature_key, cost, duration, redeemed_at, expires_at),
+            )
+
             self._conn.execute(
                 "INSERT INTO points_ledger (user_id, delta, reason) VALUES (?, ?, ?)",
-                (user_id, -cost, f"Redeemed: {label}"),
+                (user_id, -cost, f"Redeemed: {label} ({duration})"),
             )
 
     def redeemed_keys(self, user_id: int) -> set[str]:
-        """Feature keys the user has unlocked."""
-        rows = self._all("SELECT feature_key FROM redemptions WHERE user_id = ?", (user_id,))
+        """Return feature keys that are currently active."""
+        rows = self._all(
+            """
+            SELECT DISTINCT feature_key
+            FROM redemptions
+            WHERE user_id = ?
+              AND (expires_at IS NULL OR expires_at > datetime('now'))
+            """,
+            (user_id,),
+        )
         return {r["feature_key"] for r in rows}
 
     def owners_with_feature(self, feature_key: str) -> set[int]:
-        """User ids that unlocked a feature."""
-        rows = self._all("SELECT user_id FROM redemptions WHERE feature_key = ?", (feature_key,))
+        """Return user IDs that currently have an active feature."""
+        rows = self._all(
+            """
+            SELECT DISTINCT user_id
+            FROM redemptions
+            WHERE feature_key = ?
+              AND (expires_at IS NULL OR expires_at > datetime('now'))
+            """,
+            (feature_key,),
+        )
         return {r["user_id"] for r in rows}
+
+    def active_redemptions(self, user_id: int) -> list[dict]:
+        """Return the user's currently active premium redemptions."""
+        rows = self._all(
+            """
+            SELECT feature_key, duration, redeemed_at, expires_at
+            FROM redemptions
+            WHERE user_id = ?
+              AND (expires_at IS NULL OR expires_at > datetime('now'))
+            ORDER BY id DESC
+            """,
+            (user_id,),
+        )
+        return [dict(row) for row in rows]
 
     def top_contributors(self, limit: int = 5) -> list[tuple[str, int]]:
         """Return [(student name, total points earned)] for the leaderboard."""
@@ -780,6 +892,86 @@ class Repository:
             (password_hash, salt, user_id),
         )
 
+    # ---- pending student registrations -----------------------------------
+
+    def replace_pending_registration(
+        self,
+        email: str,
+        full_name: str,
+        password_hash: str,
+        salt: str,
+        course: str,
+        year_level: str,
+        code_hash: str,
+        code_salt: str,
+        created_ts: float,
+        expires_ts: float,
+    ) -> None:
+        """Save a new pending registration, replacing any previous request."""
+        self._write(
+            "DELETE FROM pending_registrations WHERE email = ?",
+            (email.strip().lower(),),
+        )
+        self._write(
+            "INSERT INTO pending_registrations "
+            "(email, full_name, password_hash, salt, course, year_level, "
+            "code_hash, code_salt, created_ts, expires_ts) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                email.strip().lower(),
+                full_name,
+                password_hash,
+                salt,
+                course,
+                year_level,
+                code_hash,
+                code_salt,
+                created_ts,
+                expires_ts,
+            ),
+        )
+
+    def get_pending_registration(
+        self, email: str
+    ) -> PendingRegistration | None:
+        """Retrieve a pending registration by email."""
+        row = self._one(
+            "SELECT * FROM pending_registrations WHERE email = ?",
+            (email.strip().lower(),),
+        )
+        if row is None:
+            return None
+
+        return PendingRegistration(
+            id=row["id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            password_hash=row["password_hash"],
+            salt=row["salt"],
+            course=row["course"],
+            year_level=row["year_level"],
+            code_hash=row["code_hash"],
+            code_salt=row["code_salt"],
+            created_ts=row["created_ts"],
+            expires_ts=row["expires_ts"],
+            attempts=row["attempts"],
+        )
+
+    def add_registration_attempt(self, registration_id: int) -> None:
+        """Count one incorrect registration code."""
+        self._write(
+            "UPDATE pending_registrations "
+            "SET attempts = attempts + 1 WHERE id = ?",
+            (registration_id,),
+        )
+
+    def delete_pending_registration(self, email: str) -> None:
+        """Remove a pending registration."""
+        self._write(
+            "DELETE FROM pending_registrations WHERE email = ?",
+            (email.strip().lower(),),
+        )
+    
     # ---- activity log and settings ----------------------------------------
 
     def log_activity(self, actor_id: int | None, action: str, detail: str = "") -> None:

@@ -1,3 +1,4 @@
+
 # Dependencies
 node_modules/
 .pnp
@@ -8,6 +9,13 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
 # Build & Production Outputs
 dist/
 build/
@@ -16,15 +24,6 @@ out/
 .nuxt/
 .output/
 *.egg-info/
-
-# Environment Variables & Secrets
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-*.pem
-*.key
 
 # Testing & Coverage
 coverage/

@@ -275,8 +275,9 @@ def login_screen(
     return _frame(ctx, form)
 
 
+
 def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> ft.Control:
-    """Student registration, or (admin_setup=True) creation of the first administrator."""
+    """Student registration with email verification, or first-admin setup."""
     full_name = ft.TextField(label="Full name", prefix_icon=ft.Icons.PERSON_OUTLINE, dense=True)
     email = ft.TextField(
         label="Email",
@@ -304,41 +305,123 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
         prefix_icon=ft.Icons.NUMBERS,
         dense=True,
     )
+    code = ft.TextField(
+        label="Email verification code",
+        hint_text="Enter the 6-digit code",
+        prefix_icon=ft.Icons.VERIFIED_USER_OUTLINED,
+        keyboard_type=ft.KeyboardType.NUMBER,
+        max_length=6,
+        dense=True,
+        visible=False,
+    )
+
     fields = {
         "full_name": full_name,
         "email": email,
         "password": password,
         "course": course,
         "year_level": year_level,
+        "code": code,
     }
     message = ft.Text("", size=13, text_align=ft.TextAlign.CENTER)
 
-    def submit(_event=None) -> None:
+    def send_code(_event=None) -> None:
         ctx.busy(True)
         try:
-            if admin_setup:
-                result = ctx.vm.auth.create_admin(
-                    full_name.value or "", email.value or "", password.value or ""
-                )
-            else:
-                result = ctx.vm.auth.register(
-                    full_name.value or "",
-                    email.value or "",
-                    password.value or "",
-                    course.value or "",
-                    year_level.value or "",
-                )
+            result = ctx.vm.auth.request_registration_verification(
+                full_name.value or "",
+                email.value or "",
+                password.value or "",
+                course.value or "",
+                year_level.value or "",
+            )
         finally:
             ctx.busy(False)
+
+        _error_setter(fields, result.errors)
+        message.value = result.message
+        message.color = ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
+
+        if result.ok:
+            email.read_only = True
+            code.visible = True
+            send_button.visible = False
+            verify_button.visible = True
+
+        ctx.page.update()
+
+        if result.ok:
+            ctx.toast(result.message)
+
+    def verify_email(_event=None) -> None:
+        ctx.busy(True)
+        try:
+            result = ctx.vm.auth.complete_registration(
+                email.value or "",
+                code.value or "",
+            )
+        finally:
+            ctx.busy(False)
+
         _error_setter(fields, result.errors)
         message.value = result.message
         message.color = ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
         ctx.page.update()
+
         if result.ok:
             show_login()
             ctx.toast(result.message)
 
-    inputs = [full_name, email, password] + ([] if admin_setup else [course, year_level])
+    def create_admin(_event=None) -> None:
+        ctx.busy(True)
+        try:
+            result = ctx.vm.auth.create_admin(
+                full_name.value or "",
+                email.value or "",
+                password.value or "",
+            )
+        finally:
+            ctx.busy(False)
+
+        _error_setter(fields, result.errors)
+        message.value = result.message
+        message.color = ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
+        ctx.page.update()
+
+        if result.ok:
+            show_login()
+            ctx.toast(result.message)
+
+    send_button = ft.ElevatedButton(
+        "Send Verification Code",
+        icon=ft.Icons.MAIL_OUTLINE,
+        on_click=ctx.guard(send_code),
+        height=44,
+    )
+    verify_button = ft.ElevatedButton(
+        "Verify Email",
+        icon=ft.Icons.VERIFIED_USER_OUTLINED,
+        on_click=ctx.guard(verify_email),
+        height=44,
+        visible=False,
+    )
+    admin_button = ft.ElevatedButton(
+        "Create account",
+        icon=ft.Icons.PERSON_ADD,
+        on_click=ctx.guard(create_admin),
+        height=44,
+    )
+
+    inputs = [full_name, email, password]
+    if not admin_setup:
+        inputs += [course, year_level, code]
+
+    actions = (
+        [admin_button]
+        if admin_setup
+        else [send_button, verify_button]
+    )
+
     form = card(
         ft.Column(
             [
@@ -350,16 +433,11 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
                 muted(
                     "Set up the first administrator for this device."
                     if admin_setup
-                    else "Join the Learn2Earn academic community",
+                    else "Join the Learn2Earn academic community. Verify your CSPC email to create your account.",
                     13,
                 ),
                 *inputs,
-                ft.ElevatedButton(
-                    "Create account",
-                    icon=ft.Icons.PERSON_ADD,
-                    on_click=ctx.guard(submit),
-                    height=44,
-                ),
+                *actions,
                 message,
                 ft.TextButton("Back to login", on_click=lambda _e: show_login()),
             ],
@@ -372,15 +450,22 @@ def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> 
     return _frame(ctx, form)
 
 
+
+
 def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
-    """Two steps: request a 6-digit code by email, then enter it with a new password."""
+    """Verify an existing student email before allowing password reset."""
     email = ft.TextField(
         label="Student email",
         hint_text="username@my.cspc.edu.ph",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         autofocus=True,
     )
-    code = ft.TextField(label="6-digit code", prefix_icon=ft.Icons.PIN_OUTLINED, max_length=6)
+    code = ft.TextField(
+    label="6-digit verification code",
+    prefix_icon=ft.Icons.PIN_OUTLINED,
+    max_length=6,
+    visible=False,
+    )
     password = ft.TextField(
         label="New password",
         helper="At least 8 characters with a letter and a number.",
@@ -389,58 +474,137 @@ def forgot_password_screen(ctx: ViewContext, show_login) -> ft.Control:
         prefix_icon=ft.Icons.LOCK_OUTLINED,
     )
     message = ft.Text("", size=13, text_align=ft.TextAlign.CENTER)
-    step_two = ft.Column([code, password], visible=False, spacing=10)
-    send_button = ft.ElevatedButton("Send code", icon=ft.Icons.SEND, height=46)
+
+    verify_code_button = ft.ElevatedButton(
+        "Verify email", icon=ft.Icons.VERIFIED_OUTLINED,
+        height=46, visible=False
+    )
+    reset_code_button = ft.ElevatedButton(
+        "Send password reset code", icon=ft.Icons.SEND,
+        height=46, visible=False
+    )
     reset_button = ft.ElevatedButton(
-        "Reset password", icon=ft.Icons.LOCK_RESET, height=46, visible=False
+        "Reset password", icon=ft.Icons.LOCK_RESET,
+        height=46, visible=False
+    )
+
+    reset_fields = ft.Column(
+    [password],
+    visible=False,
+    spacing=10,
     )
 
     def show(result) -> None:
         message.value = result.message
-        message.color = ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
+        message.color = (
+            ft.Colors.GREEN_600 if result.ok else ft.Colors.RED_400
+        )
         email.error = result.errors.get("email")
         code.error = result.errors.get("code")
         password.error = result.errors.get("password")
         ctx.page.update()
 
-    def send(_event=None) -> None:
+    def send_verification(_event=None) -> None:
+        ctx.busy(True)
+        try:
+            result = ctx.vm.auth.request_existing_email_verification(
+                email.value or ""
+            )
+        finally:
+            ctx.busy(False)
+
+        if result.ok:
+            code.label = "6-digit email verification code"
+            code.visible = True
+            verify_code_button.visible = True
+
+        show(result)
+
+    def verify_email(_event=None) -> None:
+        ctx.busy(True)
+        try:
+            result = ctx.vm.auth.complete_existing_email_verification(
+                email.value or "",
+                code.value or "",
+            )
+        finally:
+            ctx.busy(False)
+
+        if result.ok:
+            verify_code_button.visible = False
+            reset_code_button.visible = True
+            code.value = ""
+            code.error = None
+
+        show(result)
+
+    def send_reset_code(_event=None) -> None:
         ctx.busy(True)
         try:
             result = ctx.vm.auth.request_reset(email.value or "")
         finally:
             ctx.busy(False)
+
         if result.ok:
-            step_two.visible = True
+            code.label = "6-digit password reset code"
+            reset_fields.visible = True
             reset_button.visible = True
-            send_button.text = "Send a new code"
+
         show(result)
 
     def reset(_event=None) -> None:
         ctx.busy(True)
         try:
             result = ctx.vm.auth.reset_password(
-                email.value or "", code.value or "", password.value or ""
+                email.value or "",
+                code.value or "",
+                password.value or "",
             )
         finally:
             ctx.busy(False)
+
         show(result)
+
         if result.ok:
             show_login()
             ctx.toast(result.message)
 
-    send_button.on_click = ctx.guard(send)
+    verify_code_button.on_click = ctx.guard(verify_email)
+    reset_code_button.on_click = ctx.guard(send_reset_code)
     reset_button.on_click = ctx.guard(reset)
+
+    verify_send_button = ft.ElevatedButton(
+        "Verify existing email",
+        icon=ft.Icons.MARK_EMAIL_READ_OUTLINED,
+        height=46,
+        on_click=ctx.guard(send_verification),
+    )
+
     form = card(
         ft.Column(
             [
-                ft.Text("Forgot password?", size=23, weight=ft.FontWeight.BOLD),
-                muted("Enter your student email. We will send you a one-time code.", 13),
+                ft.Text(
+                    "Forgot password?",
+                    size=23,
+                    weight=ft.FontWeight.BOLD,
+                ),
+                muted(
+                    "If your existing account has not verified its email, "
+                    "verify it first before resetting your password.",
+                    13,
+                ),
                 email,
-                send_button,
-                step_two,
+                verify_send_button,
+                code,
+                verify_code_button,
+                reset_code_button,
+                reset_fields,
                 reset_button,
                 message,
-                ft.TextButton("Back to login", on_click=lambda _e: show_login()),
+                ft.TextButton(
+                    "Back to login",
+                    on_click=lambda _e: show_login(),
+                ),
             ],
             spacing=10,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,

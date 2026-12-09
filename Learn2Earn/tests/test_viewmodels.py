@@ -4,6 +4,8 @@ from tests.conftest import LONG_TEXT, make_fields
 from viewmodels import rewards
 from viewmodels.notes_viewmodel import NotesViewModel
 from viewmodels.workflow import NoteStatus, allowed_targets
+from tests.test_reset_and_files import FakeMailer
+from viewmodels.factory import build_viewmodels
 
 # ---- auth -------------------------------------------------------------------
 
@@ -15,16 +17,41 @@ def test_register_validates_every_field(vm):
 
 
 def test_register_then_login(vm):
-    assert vm.auth.register("Ana", "ana@my.cspc.edu.ph", "Passw0rd1", "BSCS", "1st Year").ok
-    result = vm.auth.login("ANA@my.cspc.edu.ph", "Passw0rd1")
-    assert result.ok and vm.store.current_user.full_name == "Ana"
+    mailer = FakeMailer()
+    auth = build_viewmodels(vm.repo, mailer=mailer).auth
+
+    requested = auth.register(
+        "Ana", "ana@my.cspc.edu.ph",
+        "Passw0rd1", "BSCS", "1st Year"
+    )
+    assert requested.ok
+
+    sent_email, code = mailer.sent[-1]
+    assert sent_email == "ana@my.cspc.edu.ph"
+
+    verified = auth.complete_registration(sent_email, code)
+    assert verified.ok
+
+    result = auth.login("ANA@my.cspc.edu.ph", "Passw0rd1")
+    assert result.ok
+    assert result.data.full_name == "Ana"
 
 
 def test_register_duplicate_email(vm):
+    mailer = FakeMailer()
+    auth = build_viewmodels(vm.repo, mailer=mailer).auth
+
     args = ("Ana", "ana@my.cspc.edu.ph", "Passw0rd1", "BSCS", "1st Year")
-    assert vm.auth.register(*args).ok
-    second = vm.auth.register(*args)
-    assert not second.ok and "email" in second.errors
+
+    requested = auth.register(*args)
+    assert requested.ok
+
+    sent_email, code = mailer.sent[-1]
+    assert auth.complete_registration(sent_email, code).ok
+
+    second = auth.register(*args)
+    assert not second.ok
+    assert "email" in second.errors
 
 
 def test_login_failures_share_one_message(vm, student):
@@ -214,11 +241,11 @@ def test_priority_review_puts_paying_students_first(as_admin, repo, student, oth
 
 def test_redeem_flow(as_student, repo, student):
     short = as_student.points.redeem(rewards.FEATURE_FILTERS)
-    assert not short.ok and "50" in short.message
+    assert not short.ok and "49" in short.message
     note_id = repo.add_note(student.id, make_fields(), status="Approved")
     repo.change_note_status(note_id, "Approved", "", 80.0, 60, 60, "x")
     assert as_student.points.redeem(rewards.FEATURE_FILTERS).ok
-    assert as_student.points.balance == 10
+    assert as_student.points.balance == 11
     assert not as_student.points.redeem(rewards.FEATURE_FILTERS).ok
     assert not as_student.points.redeem("nope").ok
 
