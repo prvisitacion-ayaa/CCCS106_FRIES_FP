@@ -455,6 +455,58 @@ class AuthViewModel:
             return Result.failure("The email could not be sent. Please try again later.")
         return generic
 
+    def verify_reset_code(self, email: str, code: str) -> Result:
+        """Verify a password-reset code without changing the password."""
+        errors = v.collect(
+            email=v.student_email_error(email),
+            code=(
+                None
+                if re.fullmatch(r"\d{6}", code.strip())
+                else "Enter the 6-digit code."
+            ),
+        )
+
+        if errors:
+            return Result.failure("Please fix the highlighted fields.", errors)
+
+        email = email.strip().lower()
+        invalid = Result.failure(
+            "The code is invalid or has expired.",
+            {"code": "The code is invalid or has expired."},
+        )
+
+        found = self._repo.get_credentials(email)
+
+        if (
+            found is None
+            or not found.user.is_active
+            or found.user.is_admin
+            or not found.user.email_verified
+        ):
+            return invalid
+
+        pending = self._repo.get_reset_code(found.user.id)
+
+        if pending is None:
+            return invalid
+
+        if self._clock() > pending.expires_ts:
+            self._repo.delete_reset_codes(found.user.id)
+            return invalid
+
+        if pending.attempts >= MAX_RESET_ATTEMPTS:
+            self._repo.delete_reset_codes(found.user.id)
+            return Result.failure(
+                "Too many wrong attempts. Please request a new code."
+            )
+
+        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+            self._repo.add_reset_attempt(pending.id)
+            return invalid
+
+        return Result.success("Verification successful. You can now create a new password.")
+
+    
     def reset_password(self, email: str, code: str, new_password: str) -> Result:
         """Set a new password if the emailed code is correct, unexpired and not over-tried."""
         errors = v.collect(
