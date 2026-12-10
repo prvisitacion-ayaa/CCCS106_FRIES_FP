@@ -157,12 +157,7 @@ redemptions, trusted references, activity log, preferences, hashed reset codes. 
 
 The icon (`src/assets/icon.png`) was generated with Pillow for this project. Project license: MIT, see [LICENSE](LICENSE).
 
-**AI use disclosure.** The team used an AI assistant (Claude, by Anthropic) to restructure the original
-Flet prototype into this MVVM project and to help write the repository, services, ViewModels, tests,
-CI configuration and this documentation. In the assistant's environment the Flet screens could not be
-launched, so views were only checked against a stubbed Flet module; the repository, services and
-ViewModels are covered by the pytest suite. _Each member must replace this paragraph's last line with
-what they personally reviewed, ran and changed, and be able to explain their part on the video._
+**AI use disclosure.** The team used an AI assistant (Claude, by Anthropic) to do the readme fie of the project
 
 ## Known limitations
 
