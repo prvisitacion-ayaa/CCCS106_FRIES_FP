@@ -149,23 +149,48 @@ def validate_email(email):
     )
 
 
+
 def login_screen(
     ctx: ViewContext, on_login, show_register, show_admin_setup, show_forgot
 ) -> ft.Control:
-    """Email + password form. ``on_login`` runs after a successful login."""
+    """Email + password form with a live login lockout countdown."""
+
     email = ft.TextField(
         label="Email",
         hint_text="username@my.cspc.edu.ph",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         autofocus=True,
     )
+
     password = ft.TextField(
         label="Password",
         password=True,
         can_reveal_password=True,
         prefix_icon=ft.Icons.LOCK_OUTLINED,
     )
-    message = ft.Text("", color=ft.Colors.RED_400, size=13, text_align=ft.TextAlign.CENTER)
+
+    message = ft.Text(
+        "",
+        color=ft.Colors.RED_400,
+        size=13,
+        text_align=ft.TextAlign.CENTER,
+    )
+
+    lockout_message = ft.Text(
+        "",
+        color=ft.Colors.RED_400,
+        size=13,
+        text_align=ft.TextAlign.CENTER,
+        visible=False,
+    )
+
+    lockout_countdown_id = 0
+
+    login_button = ft.ElevatedButton(
+        "Login",
+        icon=ft.Icons.LOGIN_ROUNDED,
+        height=46,
+    )
 
     def clear_email_error(e):
         if email.error:
@@ -178,11 +203,43 @@ def login_screen(
     email.on_change = clear_email_error
     password.on_change = clear_password_error
 
+    async def run_lockout_countdown(task_id: int, locked_email: str):
+        """Update the remaining lockout time every second."""
+
+        while task_id == lockout_countdown_id:
+            remaining = ctx.vm.auth.login_lockout_remaining(
+                locked_email
+            )
+
+            if remaining <= 0:
+                break
+
+            minutes, seconds = divmod(remaining, 60)
+
+            lockout_message.value = (
+                f"Please try again in {minutes:02d}:{seconds:02d}."
+            )
+            lockout_message.visible = True
+
+            ctx.page.update()
+            await asyncio.sleep(1)
+
+        if task_id == lockout_countdown_id:
+            lockout_message.value = ""
+            lockout_message.visible = False
+
+            email.disabled = False
+            password.disabled = False
+            login_button.disabled = False
+
+            ctx.page.update()
+
     def login(_event=None) -> None:
+        nonlocal lockout_countdown_id
+
         email_value = (email.value or "").strip()
         password_value = password.value or ""
 
-        # Check email
         if not email_value:
             set_field_error(email, "Email is required.")
             ctx.page.update()
@@ -198,7 +255,6 @@ def login_screen(
 
         set_field_error(email, None)
 
-        # Check password
         if not password_value:
             set_field_error(password, "Password is required.")
             ctx.page.update()
@@ -211,7 +267,7 @@ def login_screen(
         try:
             result = ctx.vm.auth.login(
                 email_value,
-                password_value
+                password_value,
             )
         finally:
             ctx.busy(False)
@@ -221,32 +277,61 @@ def login_screen(
         if not result.ok:
             errors = getattr(result, "errors", {}) or {}
 
-            # Highlight only the fields identified by authentication.
             _error_setter(
                 {
                     "email": email,
                     "password": password,
                 },
-                errors
+                errors,
             )
+
+            # Check whether the failed login triggered or encountered a lockout.
+            remaining = ctx.vm.auth.login_lockout_remaining(
+                email_value
+            )
+
+            if remaining > 0:
+                lockout_countdown_id += 1
+
+                email.disabled = True
+                password.disabled = True
+                login_button.disabled = True
+
+                message.value = ""
+
+                ctx.page.run_task(
+                    run_lockout_countdown,
+                    lockout_countdown_id,
+                    email_value,
+                )
 
         ctx.page.update()
 
         if result.ok:
+            lockout_countdown_id += 1
             on_login()
 
+    login_button.on_click = ctx.guard(login)
     password.on_submit = ctx.guard(login)
+
     links = [
-        ft.TextButton("Forgot password?", on_click=lambda _e: show_forgot()),
+        ft.TextButton(
+            "Forgot password?",
+            on_click=lambda _e: show_forgot(),
+        ),
         ft.Row(
             [
                 muted("No account yet?", 13),
-                ft.TextButton("Register", on_click=lambda _e: show_register()),
+                ft.TextButton(
+                    "Register",
+                    on_click=lambda _e: show_register(),
+                ),
             ],
             alignment=ft.MainAxisAlignment.CENTER,
             wrap=True,
         ),
     ]
+
     if ctx.vm.auth.needs_admin_setup:
         links.append(
             ft.TextButton(
@@ -254,16 +339,23 @@ def login_screen(
                 on_click=lambda _e: show_admin_setup(),
             )
         )
+
     form = card(
         ft.Column(
             [
-                ft.Text("Welcome Back!", size=24, weight=ft.FontWeight.BOLD),
-                muted("Sign in to continue learning and sharing.", 13),
+                ft.Text(
+                    "Welcome Back!",
+                    size=24,
+                    weight=ft.FontWeight.BOLD,
+                ),
+                muted(
+                    "Sign in to continue learning and sharing.",
+                    13,
+                ),
                 email,
                 password,
-                ft.ElevatedButton(
-                    "Login", icon=ft.Icons.LOGIN_ROUNDED, on_click=ctx.guard(login), height=46
-                ),
+                login_button,
+                lockout_message,
                 message,
                 *links,
             ],
@@ -273,9 +365,8 @@ def login_screen(
         padding=24,
         width=fit_width(ctx.page, 470),
     )
+
     return _frame(ctx, form)
-
-
 
 def register_screen(ctx: ViewContext, show_login, admin_setup: bool = False) -> ft.Control:
     """Student registration with email verification, or first-admin setup."""

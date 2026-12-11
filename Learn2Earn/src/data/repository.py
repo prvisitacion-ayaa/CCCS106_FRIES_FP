@@ -892,6 +892,70 @@ class Repository:
             (password_hash, salt, user_id),
         )
 
+        # ---- login lockout ----------------------------------------------------
+
+    def get_login_lockout(self, user_id: int) -> tuple[int, float | None]:
+        """Return the failed login count and lockout expiration for an account."""
+        row = self._one(
+            "SELECT failed_attempts, locked_until "
+            "FROM login_attempts WHERE user_id = ?",
+            (user_id,),
+        )
+
+        if row is None:
+            return 0, None
+
+        return row["failed_attempts"], row["locked_until"]
+
+    def record_failed_login(
+        self,
+        user_id: int,
+        now: float,
+        max_attempts: int,
+        lockout_seconds: int,
+    ) -> tuple[int, float | None]:
+        """Record a failed login and lock the account at the configured threshold."""
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                "SELECT failed_attempts, locked_until "
+                "FROM login_attempts WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+
+            attempts = row["failed_attempts"] if row else 0
+            locked_until = row["locked_until"] if row else None
+
+            # Start a fresh count if an earlier lockout has expired.
+            if locked_until is not None and locked_until <= now:
+                attempts = 0
+
+            attempts += 1
+
+            if attempts >= max_attempts:
+                locked_until = now + lockout_seconds
+            else:
+                locked_until = None
+
+            self._conn.execute(
+                """
+                INSERT INTO login_attempts (user_id, failed_attempts, locked_until)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    failed_attempts = excluded.failed_attempts,
+                    locked_until = excluded.locked_until
+                """,
+                (user_id, attempts, locked_until),
+            )
+
+            return attempts, locked_until
+
+    def clear_login_attempts(self, user_id: int) -> None:
+        """Clear failed login attempts after a successful login or expired lockout."""
+        self._write(
+            "DELETE FROM login_attempts WHERE user_id = ?",
+            (user_id,),
+        )
+
     # ---- pending student registrations -----------------------------------
 
     def replace_pending_registration(

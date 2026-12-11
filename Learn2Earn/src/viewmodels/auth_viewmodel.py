@@ -1,5 +1,6 @@
 """Registration, login and first-run administrator setup."""
 
+import math
 import re
 import secrets
 import time
@@ -7,7 +8,16 @@ from collections.abc import Callable
 
 from data.repository import DuplicateEmailError, Repository
 from services.mailer import Mailer
-from services.security import hash_password, verify_password
+from security.auth import (
+    hash_password,
+    verify_password,
+    needs_rehash,
+)
+
+from services.security import (
+    hash_password as hash_code,
+    verify_password as verify_code,
+)
 from viewmodels import validation as v
 from viewmodels.result import Result
 from viewmodels.store import AppStore
@@ -15,7 +25,8 @@ from viewmodels.store import AppStore
 OTP_MINUTES = 10
 MAX_RESET_ATTEMPTS = 5
 RESEND_SECONDS = 60
-
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 10 * 60
 
 class AuthViewModel:
     """Account rules. The hashed password never leaves this class and the repository."""
@@ -87,7 +98,7 @@ class AuthViewModel:
             )
 
         code = f"{secrets.randbelow(1_000_000):06d}"
-        code_hash, code_salt = hash_password(code)
+        code_hash, code_salt = hash_code(code)
         password_hash, password_salt = hash_password(password)
 
         self._repo.replace_pending_registration(
@@ -150,7 +161,7 @@ class AuthViewModel:
                 "Too many incorrect attempts. Please register again."
             )
 
-        if not verify_password(code.strip(), pending.code_hash, pending.code_salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.code_salt):
             self._repo.add_registration_attempt(pending.id)
 
             if pending.attempts + 1 >= MAX_RESET_ATTEMPTS:
@@ -216,8 +227,9 @@ class AuthViewModel:
         self._store.notify("users")
         return Result.success("Account created. You can log in now.")
 
+    
     def login(self, email: str, password: str) -> Result:
-        """Check credentials and identify the incorrect login field."""
+        """Authenticate a user and enforce the five-attempt login lockout."""
 
         if not email.strip():
             return Result.failure(
@@ -233,33 +245,88 @@ class AuthViewModel:
 
         found = self._repo.get_credentials(email.strip())
 
-        # Check whether the email exists.
+        # Keep the same error for unknown emails and incorrect passwords.
         if found is None:
             return Result.failure(
                 "Incorrect email or password.",
-                {"email": "This email is not registered."}
+                {"email": "Incorrect email or password."}
             )
 
-        # Check whether the password matches.
+        now = self._clock()
+
+        # Check whether the account is currently locked.
+        _, locked_until = self._repo.get_login_lockout(found.user.id)
+
+        if locked_until is not None:
+            if now < locked_until:
+                return Result.failure("Incorrect email or password.")
+
+            # The 10-minute lockout has expired. Start a fresh count.
+            self._repo.clear_login_attempts(found.user.id)
+
+        # Verify bcrypt or an existing PBKDF2 password.
         if not verify_password(
             password,
             found.password_hash,
             found.salt
         ):
+            self._repo.record_failed_login(
+                found.user.id,
+                now,
+                MAX_LOGIN_ATTEMPTS,
+                LOGIN_LOCKOUT_SECONDS,
+            )
+
             return Result.failure(
                 "Incorrect email or password.",
-                {"password": "Your password is incorrect."}
+                {"password": "Incorrect email or password."}
             )
+
         # Check whether the account is active.
         if not found.user.is_active:
             return Result.failure(
                 "This account is disabled. Please contact the administrator."
             )
 
+        # Clear consecutive failed attempts after successful authentication.
+        self._repo.clear_login_attempts(found.user.id)
+
+        # Upgrade a legacy PBKDF2 password after successful authentication.
+        if needs_rehash(found.salt):
+            new_hash, new_salt = hash_password(password)
+            self._repo.set_password(
+                found.user.id,
+                new_hash,
+                new_salt
+            )
+
         self._store.current_user = found.user
         self._store.notify("session")
 
         return Result.success(data=found.user)
+
+
+    def login_lockout_remaining(self, email: str) -> int:
+        """Return the remaining login lockout time in whole seconds."""
+
+        found = self._repo.get_credentials(email.strip())
+
+        if found is None:
+            return 0
+
+        _, locked_until = self._repo.get_login_lockout(found.user.id)
+
+        if locked_until is None:
+            return 0
+
+        remaining = math.ceil(locked_until - self._clock())
+
+        if remaining <= 0:
+            self._repo.clear_login_attempts(found.user.id)
+            return 0
+
+        return remaining
+
 
     def logout(self) -> None:
         """Forget the current user."""
@@ -337,7 +404,7 @@ class AuthViewModel:
             )
 
         code = f"{secrets.randbelow(1_000_000):06d}"
-        code_hash, salt = hash_password(code)
+        code_hash, salt = hash_code(code)
 
         self._repo.replace_reset_code(
             found.user.id,
@@ -400,7 +467,7 @@ class AuthViewModel:
                 "Too many incorrect attempts. Please request a new code."
             )
 
-        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.salt):
             self._repo.add_reset_attempt(pending.id)
             return invalid
 
@@ -448,7 +515,7 @@ class AuthViewModel:
             wait = int(RESEND_SECONDS - (now - pending.created_ts)) + 1
             return Result.failure(f"Please wait {wait} seconds before requesting another code.")
         code = f"{secrets.randbelow(1_000_000):06d}"
-        code_hash, salt = hash_password(code)
+        code_hash, salt = hash_code(code)
         self._repo.replace_reset_code(found.user.id, code_hash, salt, now, now + OTP_MINUTES * 60)
         if not self._mailer.send_otp(found.user.email, code, OTP_MINUTES):
             self._repo.delete_reset_codes(found.user.id)
@@ -500,7 +567,7 @@ class AuthViewModel:
                 "Too many wrong attempts. Please request a new code."
             )
 
-        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.salt):
             self._repo.add_reset_attempt(pending.id)
             return invalid
 
@@ -535,7 +602,7 @@ class AuthViewModel:
         if pending.attempts >= MAX_RESET_ATTEMPTS:
             self._repo.delete_reset_codes(found.user.id)
             return Result.failure("Too many wrong attempts. Please request a new code.")
-        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.salt):
             self._repo.add_reset_attempt(pending.id)
             return invalid
         password_hash, salt = hash_password(new_password)
