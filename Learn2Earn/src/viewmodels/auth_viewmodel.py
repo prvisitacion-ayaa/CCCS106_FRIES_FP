@@ -1,5 +1,6 @@
 """Registration, login and first-run administrator setup."""
 
+import hashlib
 import math
 import re
 import secrets
@@ -27,6 +28,7 @@ MAX_RESET_ATTEMPTS = 5
 RESEND_SECONDS = 60
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 10 * 60
+SESSION_LIFETIME_SECONDS = 8 * 60 * 60
 
 class AuthViewModel:
     """Account rules. The hashed password never leaves this class and the repository."""
@@ -228,6 +230,7 @@ class AuthViewModel:
         return Result.success("Account created. You can log in now.")
 
     
+
     def login(self, email: str, password: str) -> Result:
         """Authenticate a user and enforce the five-attempt login lockout."""
 
@@ -237,19 +240,20 @@ class AuthViewModel:
                 {"email": "Email is required."}
             )
 
+        # Check whether the email is registered before checking the password.
+        found = self._repo.get_credentials(email.strip())
+
+        if found is None:
+            return Result.failure(
+                "This email is not registered.",
+                {"email": "This email is not registered."}
+            )
+
+        # Only require a password after confirming the email exists.
         if not password:
             return Result.failure(
                 "Password is required.",
                 {"password": "Password is required."}
-            )
-
-        found = self._repo.get_credentials(email.strip())
-
-        # Keep the same error for unknown emails and incorrect passwords.
-        if found is None:
-            return Result.failure(
-                "Incorrect email or password.",
-                {"email": "Incorrect email or password."}
             )
 
         now = self._clock()
@@ -300,10 +304,26 @@ class AuthViewModel:
                 new_salt
             )
 
+        # Generate a high-entropy session secret.
+        # Only its SHA-256 hash is stored in the database.
+        session_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(
+            session_token.encode("utf-8")
+        ).hexdigest()
+
+        self._repo.create_session(
+            found.user.id,
+            token_hash,
+            now,
+            now + SESSION_LIFETIME_SECONDS,
+        )
+
         self._store.current_user = found.user
+        self._store.session_token = session_token
         self._store.notify("session")
 
         return Result.success(data=found.user)
+
 
 
     def login_lockout_remaining(self, email: str) -> int:
@@ -328,8 +348,30 @@ class AuthViewModel:
         return remaining
 
 
+    def validate_session(self) -> bool:
+        """Validate the current session, its expiration, and the account status."""
+        token = self._store.session_token
+        if not token:
+            if self._store.current_user is not None:
+                self._store.clear_session()
+            return False
+
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        user = self._repo.validate_session(token_hash, self._clock())
+
+        if user is None:
+            self._store.clear_session()
+            return False
+
+        self._store.current_user = user
+        return True
+
     def logout(self) -> None:
-        """Forget the current user."""
+        """Revoke the current session and clear the in-memory user state."""
+        token = self._store.session_token
+        if token:
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            self._repo.revoke_session(token_hash, self._clock())
         self._store.clear_session()
 
     def start_forgot_password(self, email: str) -> Result:
@@ -339,14 +381,15 @@ class AuthViewModel:
 
         found = self._repo.get_credentials(email.strip().lower())
 
-        if (
-            found is None
-            or not found.user.is_active
-            or found.user.is_admin
-        ):
-            return Result.success(
-                "If this is an eligible account, a recovery code was sent. "
-                f"It expires in {OTP_MINUTES} minutes."
+        if found is None:
+            return Result.failure(
+                "This email is not registered.",
+                {"email": "This email is not registered."},
+            )
+
+        if not found.user.is_active or found.user.is_admin:
+            return Result.failure(
+                "This account is not eligible for password recovery."
             )
 
         if found.user.email_verified:

@@ -89,7 +89,10 @@ class Shell:
     # ---- navigation --------------------------------------------------------
 
     def go(self, key: str, update: bool = True) -> None:
-        """Show the screen for ``key``."""
+        """Validate the session before showing any authenticated screen."""
+        if not self.ctx.vm.auth.validate_session():
+            self.ctx.logout()
+            return
         if key != "upload":
             self.ctx.vm.store.editing_note_id = None
         self.current_key = key
@@ -132,6 +135,11 @@ class Shell:
         return primary.index(self.current_key) if self.current_key in primary else PRIMARY_COUNT
 
     def _on_store_change(self, topic: str) -> None:
+        # Recheck the account status when shared data changes (including user deactivation).
+        if self.ctx.vm.store.current_user is not None:
+            if not self.ctx.vm.auth.validate_session():
+                self.ctx.logout()
+                return
         if self.view is not None:
             self.view.on_store_change(topic)
         self.undo_button.disabled = not self.ctx.vm.store.can_undo

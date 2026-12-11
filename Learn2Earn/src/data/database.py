@@ -19,6 +19,20 @@ CREATE TABLE IF NOT EXISTS users (
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  REAL NOT NULL,
+    expires_at  REAL NOT NULL,
+    revoked_at  REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user
+    ON user_sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry
+    ON user_sessions (expires_at);
+
 CREATE TABLE IF NOT EXISTS login_attempts (
     user_id         INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     failed_attempts INTEGER NOT NULL DEFAULT 0,

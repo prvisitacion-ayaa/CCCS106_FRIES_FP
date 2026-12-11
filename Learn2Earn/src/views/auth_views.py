@@ -254,12 +254,6 @@ def login_screen(
             return
 
         set_field_error(email, None)
-
-        if not password_value:
-            set_field_error(password, "Password is required.")
-            ctx.page.update()
-            return
-
         set_field_error(password, None)
 
         ctx.busy(True)

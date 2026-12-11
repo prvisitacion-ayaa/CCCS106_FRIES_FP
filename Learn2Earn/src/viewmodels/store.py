@@ -28,6 +28,7 @@ class AppStore:
 
     def __init__(self) -> None:
         self.current_user: User | None = None
+        self.session_token: str | None = None
         self.editing_note_id: int | None = None
         self._subscribers: list[Callable[[str], None]] = []
         self._undo_stack: list[UndoAction] = []
@@ -72,6 +73,7 @@ class AppStore:
     def clear_session(self) -> None:
         """Forget the user and the undo history (used on logout)."""
         self.current_user = None
+        self.session_token = None
         self.editing_note_id = None
         self._undo_stack.clear()
         self.notify("session")
