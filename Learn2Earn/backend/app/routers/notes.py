@@ -4,6 +4,8 @@
 import mimetypes
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
+
 
 from fastapi import (
     APIRouter,
@@ -13,7 +15,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -22,7 +24,11 @@ from app.dependencies import get_current_user, get_db
 from app.models.note import Note
 from app.models.user import User
 from app.schemas import NoteCreate, NoteResponse, NoteUpdate
-from app.services.file_storage import delete_stored_file, store_upload
+from app.services.file_storage import (
+    delete_stored_file,
+    open_stored_file,
+    store_upload,
+)
 
 router = APIRouter(prefix="/notes", tags=["Notes"])
 
@@ -254,12 +260,13 @@ async def upload_note_attachment(
 
     return note
 
+
 @router.get("/{note_id}/attachment")
 def download_note_attachment(
     note_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> FileResponse:
+) -> StreamingResponse:
     """Download an attachment based on note visibility rules."""
 
     note = db.scalar(
@@ -283,27 +290,41 @@ def download_note_attachment(
             detail="Note not found.",
         )
 
-    if not note.file_path or Path(note.file_path).name != note.file_path:
+    if not note.file_path:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Attachment not found.",
         )
 
-    storage_dir = settings.storage_dir.resolve()
-    file_path = (storage_dir / note.file_path).resolve()
+    source, file_size = open_stored_file(note.file_path)
 
-    if file_path.parent != storage_dir or not file_path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Attachment not found.",
-        )
+    if isinstance(source, Path):
+        def file_iterator():
+            with source.open("rb") as file:
+                while chunk := file.read(1024 * 1024):
+                    yield chunk
+    else:
+        def file_iterator():
+            try:
+                yield from source.iter_chunks(chunk_size=1024 * 1024)
+            finally:
+                source.close()
 
     media_type, _ = mimetypes.guess_type(note.file_name)
 
-    return FileResponse(
-        path=file_path,
-        filename=note.file_name,
+    headers = {
+        "Content-Disposition": (
+            f"attachment; filename*=UTF-8''{quote(note.file_name)}"
+        ),
+    }
+
+    if file_size is not None:
+        headers["Content-Length"] = str(file_size)
+
+    return StreamingResponse(
+        file_iterator(),
         media_type=media_type or "application/octet-stream",
+        headers=headers,
     )
 
 @router.delete(

@@ -9,6 +9,8 @@ import uuid
 import zipfile
 from pathlib import Path
 
+import boto3
+from botocore.exceptions import ClientError
 from fastapi import HTTPException, UploadFile, status
 from pypdf import PdfReader
 
@@ -31,6 +33,33 @@ ALLOWED_SIGNATURES: dict[str, bytes | None] = {
     ".txt": None,
     ".md": None,
 }
+
+
+def tigris_enabled() -> bool:
+    """Return whether all required Tigris settings are configured."""
+    values = (
+        settings.tigris_bucket_name,
+        settings.tigris_access_key_id,
+        settings.tigris_secret_access_key,
+        settings.tigris_endpoint_url,
+    )
+    configured = [bool(value) for value in values]
+
+    if any(configured) and not all(configured):
+        raise RuntimeError("Tigris storage configuration is incomplete.")
+
+    return all(configured)
+
+
+def _s3_client():
+    """Create an S3-compatible Tigris client."""
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.tigris_endpoint_url,
+        aws_access_key_id=settings.tigris_access_key_id,
+        aws_secret_access_key=settings.tigris_secret_access_key,
+        region_name=settings.tigris_region,
+    )
 
 
 def _xml_text(xml: str, run_tag: str, paragraph_end: str) -> str:
@@ -151,7 +180,7 @@ def _validate_signature(path: Path, extension: str) -> None:
 
 
 async def store_upload(upload: UploadFile) -> dict[str, str]:
-    """Validate and store an uploaded file privately on the server."""
+    """Validate, extract, and store an uploaded file."""
     original_name = Path(upload.filename or "").name
     extension = Path(original_name).suffix.lower()
 
@@ -166,8 +195,8 @@ async def store_upload(upload: UploadFile) -> dict[str, str]:
 
     stored_name = f"{uuid.uuid4().hex}{extension}"
     stored_path = storage_dir / stored_name
-
     total_bytes = 0
+    cloud_storage = tigris_enabled()
 
     try:
         with stored_path.open("wb") as destination:
@@ -189,8 +218,17 @@ async def store_upload(upload: UploadFile) -> dict[str, str]:
             )
 
         _validate_signature(stored_path, extension)
-
         extracted_text = extract_text(stored_path)
+
+        if cloud_storage:
+            _s3_client().upload_file(
+                str(stored_path),
+                settings.tigris_bucket_name,
+                stored_name,
+            )
+            stored_path.unlink(missing_ok=True)
+        else:
+            log.warning("Tigris is not configured; using local file storage.")
 
         return {
             "file_name": original_name,
@@ -206,9 +244,54 @@ async def store_upload(upload: UploadFile) -> dict[str, str]:
         await upload.close()
 
 
-def delete_stored_file(file_reference: str) -> None:
-    """Delete a stored file using its server-generated filename."""
+def open_stored_file(file_reference: str):
+    """Open a private stored file from Tigris or local storage."""
     if not file_reference or Path(file_reference).name != file_reference:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Attachment not found.",
+        )
+
+    if tigris_enabled():
+        try:
+            response = _s3_client().get_object(
+                Bucket=settings.tigris_bucket_name,
+                Key=file_reference,
+            )
+            return response["Body"], response.get("ContentLength")
+
+        except ClientError:
+            log.exception("Could not retrieve attachment %s", file_reference)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Attachment not found.",
+            ) from None
+
+    stored_path = (settings.storage_dir / file_reference).resolve()
+    storage_dir = settings.storage_dir.resolve()
+
+    if stored_path.parent != storage_dir or not stored_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Attachment not found.",
+        )
+
+    return stored_path, stored_path.stat().st_size
+
+
+def delete_stored_file(file_reference: str) -> None:
+    """Delete a stored file from Tigris or local storage."""
+    if not file_reference or Path(file_reference).name != file_reference:
+        return
+
+    if tigris_enabled():
+        try:
+            _s3_client().delete_object(
+                Bucket=settings.tigris_bucket_name,
+                Key=file_reference,
+            )
+        except ClientError:
+            log.exception("Could not delete Tigris object %s", file_reference)
         return
 
     stored_path = settings.storage_dir / file_reference
