@@ -282,9 +282,13 @@ def download_note_attachment(
             detail="Note not found.",
         )
 
-    # Approved notes are downloadable by all authenticated users.
-    # Other statuses are restricted to the note owner.
-    if note.status != "Approved" and note.owner_id != current_user.id:
+    # Approved notes are available to authenticated users.
+    # Owners and administrators can also access other statuses.
+    if (
+        note.status != "Approved"
+        and note.owner_id != current_user.id
+        and current_user.role != "admin"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Note not found.",
