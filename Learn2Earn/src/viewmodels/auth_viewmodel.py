@@ -14,7 +14,6 @@ from security.auth import (
     verify_password,
     needs_rehash,
 )
-
 from services.security import (
     hash_password as hash_code,
     verify_password as verify_code,
@@ -231,29 +230,33 @@ class AuthViewModel:
 
     
 
+    
+    
+
     def login(self, email: str, password: str) -> Result:
         """Authenticate a user and enforce the five-attempt login lockout."""
 
+        # Validate required fields first.
         if not email.strip():
             return Result.failure(
                 "Email is required.",
                 {"email": "Email is required."}
             )
 
-        # Check whether the email is registered before checking the password.
-        found = self._repo.get_credentials(email.strip())
-
-        if found is None:
-            return Result.failure(
-                "This email is not registered.",
-                {"email": "This email is not registered."}
-            )
-
-        # Only require a password after confirming the email exists.
         if not password:
             return Result.failure(
                 "Password is required.",
                 {"password": "Password is required."}
+            )
+
+        # Retrieve credentials.
+        found = self._repo.get_credentials(email.strip())
+
+        # Check whether the email is registered.
+        if found is None:
+            return Result.failure(
+                "This email is not registered.",
+                {"email": "This email is not registered."}
             )
 
         now = self._clock()
@@ -263,12 +266,15 @@ class AuthViewModel:
 
         if locked_until is not None:
             if now < locked_until:
-                return Result.failure("Incorrect email or password.")
+                return Result.failure(
+                    "Incorrect email or password.",
+                    {"password": "Incorrect email or password."}
+                )
 
-            # The 10-minute lockout has expired. Start a fresh count.
+            # Clear expired login attempts.
             self._repo.clear_login_attempts(found.user.id)
 
-        # Verify bcrypt or an existing PBKDF2 password.
+        # Verify password.
         if not verify_password(
             password,
             found.password_hash,
@@ -292,10 +298,10 @@ class AuthViewModel:
                 "This account is disabled. Please contact the administrator."
             )
 
-        # Clear consecutive failed attempts after successful authentication.
+        # Clear failed login attempts after successful authentication.
         self._repo.clear_login_attempts(found.user.id)
 
-        # Upgrade a legacy PBKDF2 password after successful authentication.
+        # Rehash password if needed.
         if needs_rehash(found.salt):
             new_hash, new_salt = hash_password(password)
             self._repo.set_password(
@@ -304,8 +310,7 @@ class AuthViewModel:
                 new_salt
             )
 
-        # Generate a high-entropy session secret.
-        # Only its SHA-256 hash is stored in the database.
+        # Create session.
         session_token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(
             session_token.encode("utf-8")
@@ -318,12 +323,12 @@ class AuthViewModel:
             now + SESSION_LIFETIME_SECONDS,
         )
 
+        # Update current session.
         self._store.current_user = found.user
         self._store.session_token = session_token
         self._store.notify("session")
 
         return Result.success(data=found.user)
-
 
 
     def login_lockout_remaining(self, email: str) -> int:
@@ -384,7 +389,7 @@ class AuthViewModel:
         if found is None:
             return Result.failure(
                 "This email is not registered.",
-                {"email": "This email is not registered."},
+                {"email": "This email is not registered."}
             )
 
         if not found.user.is_active or found.user.is_admin:

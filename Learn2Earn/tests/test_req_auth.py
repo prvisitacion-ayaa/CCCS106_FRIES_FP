@@ -286,16 +286,34 @@ def test_login_success_sets_shared_user_and_notifies_session(vm, student):
     assert "session" in topics
 
 
-def test_login_failures_name_the_wrong_field(vm, student):
-    """Documents the current policy: the form tells the user WHICH field was wrong.
 
-    (The older test test_login_failures_share_one_message expects one generic message instead;
-    decide which policy you want and keep only one of the two tests.)
-    """
-    assert vm.auth.login("", "x").errors == {"email": "Email is required."}
-    assert vm.auth.login("a@my.cspc.edu.ph", "").errors == {"password": "Password is required."}
-    assert "email" in vm.auth.login("nobody@my.cspc.edu.ph", "Password1").errors
-    assert "password" in vm.auth.login(student.email, "WrongPass9").errors
+def test_login_failures_name_the_wrong_field(vm, student):
+    """Checks the specific error messages for login failures."""
+
+    assert vm.auth.login("", "x").errors == {
+        "email": "Email is required."
+    }
+
+    assert vm.auth.login("a@my.cspc.edu.ph", "").errors == {
+        "password": "Password is required."
+    }
+
+    unknown_email = vm.auth.login(
+        "nobody@my.cspc.edu.ph", "Password1"
+    )
+
+    wrong_password = vm.auth.login(
+        student.email, "WrongPass9"
+    )
+
+    assert unknown_email.errors == {
+        "email": "This email is not registered."
+    }
+
+    assert wrong_password.errors == {
+        "password": "Incorrect email or password."
+    }
+
     assert vm.store.current_user is None
 
 
