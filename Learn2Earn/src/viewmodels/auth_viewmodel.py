@@ -3,9 +3,12 @@
 import re
 import secrets
 import time
+import httpx
 from collections.abc import Callable
 
+from data.models import User
 from data.repository import DuplicateEmailError, Repository
+from services.api_client import APIClient
 from services.mailer import Mailer
 from services.security import hash_password, verify_password
 from viewmodels import validation as v
@@ -26,11 +29,13 @@ class AuthViewModel:
         store: AppStore,
         mailer: Mailer | None = None,
         clock: Callable[[], float] = time.time,
+        api_client: APIClient | None = None,
     ) -> None:
         self._repo = repo
         self._store = store
         self._mailer = mailer or Mailer()
         self._clock = clock
+        self._api = api_client
 
     @property
     def needs_admin_setup(self) -> bool:
@@ -231,6 +236,47 @@ class AuthViewModel:
                 {"password": "Password is required."}
             )
 
+        if self._api is not None:
+            try:
+                data = self._api.login(email.strip(), password)
+                user_data = data["user"]
+
+                user = User(
+                    id=user_data["id"],
+                    full_name=user_data["full_name"],
+                    email=user_data["email"],
+                    course=user_data["course"],
+                    year_level=user_data["year_level"],
+                    role=user_data["role"],
+                    is_active=user_data["is_active"],
+                    email_verified=user_data["email_verified"],
+                    profile_picture=user_data["profile_picture"],
+                    created_at=user_data["created_at"],
+                )
+
+                self._store.current_user = user
+                self._store.notify("session")
+                return Result.success(data=user)
+
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 401:
+                    return Result.failure(
+                        "Incorrect email or password.",
+                        {"email": "Incorrect email or password."},
+                    )
+                return Result.failure("Login failed. Please try again.")
+
+            except httpx.RequestError:
+                return Result.failure(
+                    "Cannot connect to the Learn2Earn server. "
+                    "Check your internet connection and try again."
+                )
+
+            except (KeyError, TypeError, ValueError):
+                return Result.failure(
+                    "The server returned an invalid login response."
+                )
+
         found = self._repo.get_credentials(email.strip())
 
         # Check whether the email exists.
@@ -263,6 +309,8 @@ class AuthViewModel:
 
     def logout(self) -> None:
         """Forget the current user."""
+        if self._api is not None:
+            self._api.logout()
         self._store.clear_session()
 
     def start_forgot_password(self, email: str) -> Result:

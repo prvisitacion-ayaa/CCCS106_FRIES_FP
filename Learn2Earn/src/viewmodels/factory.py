@@ -7,6 +7,7 @@ from pathlib import Path
 
 from data.repository import Repository
 from services.accuracy import AccuracyEvaluator
+from services.api_client import APIClient
 from services.mailer import Mailer
 from services.recommender import Recommender
 from viewmodels.accuracy_viewmodel import AccuracyViewModel
@@ -40,6 +41,7 @@ def build_viewmodels(
     uploads_dir: Path | None = None,
     mailer: Mailer | None = None,
     clock: Callable[[], float] = time.time,
+    api_client: APIClient | None = None,
 ) -> ViewModels:
     """Create the object graph used by the running app and by the tests."""
     store = AppStore()
@@ -47,8 +49,16 @@ def build_viewmodels(
     workflow = WorkflowService(repo, store, evaluator)
     return ViewModels(
         store=store,
-        auth=AuthViewModel(repo, store, mailer, clock),
-        notes=NotesViewModel(repo, store, Recommender(), workflow, uploads_dir),
+        auth=AuthViewModel(repo, store, mailer, clock, api_client),
+        notes=NotesViewModel(
+            repo,
+            store,
+            Recommender(),
+            workflow,
+            uploads_dir,
+            api_client=api_client,
+        ),
+
         moderation=ModerationViewModel(repo, store, workflow, evaluator),
         points=PointsViewModel(repo, store),
         accuracy=AccuracyViewModel(repo, store, evaluator),

@@ -8,3 +8,4 @@ pytest-cov==6.2.1
 ruff==0.16.9
 pypdf==6.17.0
 fastapi==0.144.0
+httpx>=0.27,<1.0

@@ -1,0 +1,31 @@
+"""Application configuration."""
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+PROJECT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+
+class Settings(BaseSettings):
+    database_url: str
+
+    secret_key: str
+    access_token_expire_minutes: int = 30
+    algorithm: str = "HS256"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    storage_dir: Path = Path(__file__).resolve().parents[2] / "storage" / "uploads"
+
+    model_config = SettingsConfigDict(
+        env_file=(PROJECT_ENV_FILE, BACKEND_ENV_FILE),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+settings = Settings()

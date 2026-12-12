@@ -9,6 +9,7 @@ from pathlib import Path
 from data import paths
 from data.models import Note, NoteFields, User
 from data.repository import Repository
+from services.api_client import APIClient
 from services.keywords import MAX_KEYWORDS, join_keywords, parse_keywords, suggest_keywords
 from services.originality import OriginalityChecker, OriginalityResult, Source
 from services.recommender import Recommender, note_document, relevance_label
@@ -82,6 +83,7 @@ class NotesViewModel:
         workflow: WorkflowService,
         uploads_dir: Path | None = None,
         originality: OriginalityChecker | None = None,
+        api_client: APIClient | None = None,
     ) -> None:
         self._uploads_dir = uploads_dir
         self._originality = originality or OriginalityChecker()
@@ -89,6 +91,33 @@ class NotesViewModel:
         self._store = store
         self._recommender = recommender
         self._workflow = workflow
+        self._api = api_client
+
+    @staticmethod
+    def _api_note_to_model(data: dict) -> Note:
+        """Convert a shared API note into the desktop Note model."""
+        return Note(
+            id=data["id"],
+            owner_id=data["owner_id"],
+            owner_name=data["owner_name"],
+            title=data["title"],
+            subject=data["subject"],
+            topic=data["topic"],
+            course=data["course"],
+            level=data["level"],
+            description=data["description"],
+            content=data["content"],
+            file_name=data["file_name"],
+            file_path="",
+            status=data["status"],
+            accuracy_score=data["accuracy_score"],
+            points_awarded=data["points_awarded"],
+            reviewer_comment=data["reviewer_comment"],
+            created_at=data["created_at"],
+            updated_at=data["updated_at"],
+            deleted_at=data["deleted_at"],
+            keywords=data["keywords"],
+        )
 
     # ---- derived state (computed on demand, never stored twice) -----------
 
@@ -408,12 +437,21 @@ class NotesViewModel:
         """
         if not self.filters_unlocked:
             subject = level = None
-        candidates = [
-                n
-                for n in self._repo.list_approved_student_notes()
-                if (not subject or n.subject.casefold() == subject.casefold())
-                and (not level or n.level == level)
+            
+        if self._api is not None:
+            candidates = [
+                self._api_note_to_model(data)
+                for data in self._api.list_shared_notes()
             ]
+        else:
+            candidates = self._repo.list_approved_student_notes()
+
+        candidates = [
+            n
+            for n in candidates
+            if (not subject or n.subject.casefold() == subject.casefold())
+            and (not level or n.level == level)
+        ]
         if not query.strip():
             return [SearchHit(n, 0.0, "") for n in candidates]
 

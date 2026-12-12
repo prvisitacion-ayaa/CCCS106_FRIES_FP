@@ -70,3 +70,6 @@ pids/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Private uploaded files
+backend/storage/
