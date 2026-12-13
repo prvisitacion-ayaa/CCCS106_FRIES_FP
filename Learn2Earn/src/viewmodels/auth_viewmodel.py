@@ -3,8 +3,9 @@
 import re
 import secrets
 import time
-import httpx
 from collections.abc import Callable
+
+import httpx
 
 from data.models import User
 from data.repository import DuplicateEmailError, Repository
@@ -36,6 +37,32 @@ class AuthViewModel:
         self._mailer = mailer or Mailer()
         self._clock = clock
         self._api = api_client
+
+    @staticmethod
+    def _cloud_error(exc: Exception) -> str:
+        """Convert cloud authentication errors into readable messages."""
+        if isinstance(exc, httpx.HTTPStatusError):
+            try:
+                detail = exc.response.json().get("detail")
+                if detail:
+                    if isinstance(detail, list):
+                        return "; ".join(
+                            str(item.get("msg", "Invalid input"))
+                            for item in detail
+                        )
+                    return str(detail)
+            except (ValueError, AttributeError):
+                pass
+
+            return f"Cloud server returned HTTP {exc.response.status_code}."
+
+        if isinstance(exc, httpx.RequestError):
+            return (
+                "Cannot connect to Learn2Earn cloud. "
+                "Check your internet connection."
+            )
+
+        return str(exc)
 
     @property
     def needs_admin_setup(self) -> bool:
@@ -69,6 +96,25 @@ class AuthViewModel:
             return Result.failure("Please fix the highlighted fields.", errors)
 
         email = email.strip().lower()
+
+        if self._api is not None:
+            try:
+                data = self._api.register_student({
+                    "full_name": full_name.strip(),
+                    "email": email,
+                    "password": password,
+                    "course": course.strip(),
+                    "year_level": year_level.strip(),
+                })
+                return Result.success(
+                    data.get(
+                        "message",
+                        f"A verification code was sent to {email}. "
+                        "It expires in 10 minutes.",
+                    )
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
 
         if self._repo.get_credentials(email):
             return Result.failure(
@@ -133,6 +179,22 @@ class AuthViewModel:
             return Result.failure("Please fix the highlighted fields.", errors)
 
         email = email.strip().lower()
+
+        if self._api is not None:
+            try:
+                self._api.verify_registration(email, code.strip())
+
+                # Preserve the existing desktop behavior:
+                # return the student to the login screen.
+                self._api.logout()
+
+                return Result.success(
+                    "Email verified! Your account has been created. "
+                    "You can log in now."
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
+
         pending = self._repo.get_pending_registration(email)
 
         invalid = Result.failure(
@@ -318,6 +380,20 @@ class AuthViewModel:
         if error := v.student_email_error(email):
             return Result.failure(error, {"email": error})
 
+        if self._api is not None:
+            try:
+                data = self._api.forgot_password(email.strip().lower())
+                return Result.success(
+                    data.get(
+                        "message",
+                        f"If this is an eligible account, a recovery code was sent. "
+                        f"It expires in {OTP_MINUTES} minutes.",
+                    ),
+                    data={"stage": data.get("stage", "verification")},
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
+
         found = self._repo.get_credentials(email.strip().lower())
 
         if (
@@ -346,13 +422,25 @@ class AuthViewModel:
             data={"stage": stage},
         )
 
-    
+
     # ---- existing account email verification ----------------------------
 
     def request_existing_email_verification(self, email: str) -> Result:
         """Send an email verification code to an existing student account."""
         if error := v.student_email_error(email):
             return Result.failure(error, {"email": error})
+
+        if self._api is not None:
+            try:
+                data = self._api.forgot_password(email.strip().lower())
+                return Result.success(
+                    data.get(
+                        "message",
+                        "If this is an eligible account, a verification code was sent.",
+                    )
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
 
         if not self._mailer.is_configured:
             return Result.failure(
@@ -418,6 +506,17 @@ class AuthViewModel:
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
 
+        if self._api is not None:
+            try:
+                self._api.verify_existing_email(
+                    email.strip().lower(), code.strip()
+                )
+                return Result.success(
+                    "Email verified successfully. You can now use Forgot Password."
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
+
         invalid = Result.failure(
             "The verification code is invalid or has expired.",
             {"code": "The verification code is invalid or has expired."},
@@ -463,7 +562,7 @@ class AuthViewModel:
         return Result.success(
             "Email verified successfully. You can now use Forgot Password."
         )
-    
+
     # ---- forgot password (one-time code by email) -------------------------
 
     def request_reset(self, email: str) -> Result:
@@ -474,6 +573,20 @@ class AuthViewModel:
         """
         if error := v.student_email_error(email):
             return Result.failure(error, {"email": error})
+
+        if self._api is not None:
+            try:
+                data = self._api.forgot_password(email.strip().lower())
+                return Result.success(
+                    data.get(
+                        "message",
+                        f"If this email is eligible, a reset code was sent. "
+                        f"It expires in {OTP_MINUTES} minutes.",
+                    )
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
+
         if not self._mailer.is_configured:
             return Result.failure(
                 "Email sending is not set up on this device. Please contact the administrator."
@@ -517,6 +630,17 @@ class AuthViewModel:
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
 
+        if self._api is not None:
+            try:
+                self._api.verify_reset_code(
+                    email.strip().lower(), code.strip()
+                )
+                return Result.success(
+                    "Verification successful. You can now create a new password."
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
+
         email = email.strip().lower()
         invalid = Result.failure(
             "The code is invalid or has expired.",
@@ -554,7 +678,7 @@ class AuthViewModel:
 
         return Result.success("Verification successful. You can now create a new password.")
 
-    
+
     def reset_password(self, email: str, code: str, new_password: str) -> Result:
         """Set a new password if the emailed code is correct, unexpired and not over-tried."""
         errors = v.collect(
@@ -564,6 +688,20 @@ class AuthViewModel:
         )
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
+
+        if self._api is not None:
+            try:
+                data = self._api.reset_password(
+                    email.strip().lower(),
+                    code.strip(),
+                    new_password,
+                )
+                return Result.success(
+                    data.get("message", "Password changed. You can log in now.")
+                )
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                return Result.failure(self._cloud_error(exc))
+
         invalid = Result.failure(
             "The code is invalid or has expired.", {"code": "The code is invalid or has expired."}
         )
@@ -614,7 +752,7 @@ class AuthViewModel:
         self._store.current_user = self._repo.get_user(user.id)
         self._store.notify("users", "points")
         return Result.success("Profile updated.")
-    
+
     def update_profile_picture(self, picture_path: str) -> Result:
         """Change the logged-in user's profile picture."""
         user = self._store.current_user

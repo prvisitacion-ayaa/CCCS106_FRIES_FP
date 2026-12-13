@@ -263,16 +263,30 @@ def confirm_dialog(ctx, title: str, message: str, confirm_label: str, on_confirm
     )
 
 
+
 def show_note_dialog(ctx, note: Note) -> None:
-    """Read a note in a dialog."""
+    """Read a note and open its local or cloud attachment."""
     body = note.content or note.description or "(No text was added to this note.)"
 
     async def open_file(_event) -> None:
         try:
-            await ft.UrlLauncher().launch_url(Path(note.file_path).as_uri())
+            if note.file_path:
+                # Existing local attachment.
+                file_path = Path(note.file_path)
+            else:
+                # Download the cloud attachment first.
+                result = ctx.vm.notes.download_attachment(note.id, note.file_name)
+                if not result.ok:
+                    ctx.toast(result.message, True)
+                    return
+
+                file_path = Path(result.data)
+
+            await ft.UrlLauncher().launch_url(file_path.as_uri())
+
         except Exception:
             log.exception("Could not open the attached file")
-            ctx.toast(f"Could not open the file. It is stored at: {note.file_path}", True)
+            ctx.toast("Could not download or open the attachment.", True)
 
     ctx.page.show_dialog(
         ft.AlertDialog(
@@ -290,14 +304,21 @@ def show_note_dialog(ctx, note: Note) -> None:
             ),
             actions=[
                 *(
-                    [ft.OutlinedButton("Open file", icon=ft.Icons.OPEN_IN_NEW, on_click=open_file)]
-                    if note.file_path
+                    [
+                        ft.OutlinedButton(
+                            "Open file",
+                            icon=ft.Icons.OPEN_IN_NEW,
+                            on_click=open_file,
+                        )
+                    ]
+                    if note.file_name
                     else []
                 ),
                 ft.TextButton("Close", on_click=lambda _e: ctx.page.pop_dialog()),
             ],
         )
     )
+
 
 
 def fit_width(page, preferred: int) -> int:

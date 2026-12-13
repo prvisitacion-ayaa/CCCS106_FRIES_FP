@@ -59,10 +59,12 @@ def build_viewmodels(
             api_client=api_client,
         ),
 
-        moderation=ModerationViewModel(repo, store, workflow, evaluator),
+        moderation=ModerationViewModel(
+            repo, store, workflow, evaluator, api_client=api_client
+        ),
         points=PointsViewModel(repo, store),
         accuracy=AccuracyViewModel(repo, store, evaluator),
-        summary=SummaryViewModel(repo, store),
+        summary=SummaryViewModel(repo, store, api_client=api_client),
         prefs=PreferencesViewModel(repo, store),
         repo=repo,
     )

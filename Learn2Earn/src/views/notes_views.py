@@ -901,6 +901,15 @@ class MyNotesView(BaseView):
                 )
             )
         actions.append(
+            ft.OutlinedButton(
+                "View",
+                icon=ft.Icons.VISIBILITY_OUTLINED,
+                on_click=ctx.guard(
+                    lambda _e, n=note: show_note_dialog(ctx, n)
+                ),
+            )
+        )
+        actions.append(
             ft.TextButton(
                 "Delete",
                 icon=ft.Icons.DELETE_OUTLINE,
