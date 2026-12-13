@@ -9,7 +9,6 @@ from pathlib import Path
 from data import paths
 from data.env_file import load_env_file
 from data.repository import Repository
-from services.api_client import APIClient
 from viewmodels.factory import build_viewmodels
 from views.auth_views import forgot_password_screen, login_screen, register_screen
 from views.components import BLUE
@@ -53,8 +52,7 @@ def main(page: ft.Page) -> None:
         )
         return
 
-    api_client = APIClient()
-    vm = build_viewmodels(repo, api_client=api_client)
+    vm = build_viewmodels(repo)
     ctx = ViewContext(page, vm)
     page.theme_mode = ft.ThemeMode.DARK if vm.prefs.theme == "dark" else ft.ThemeMode.LIGHT
     shell: Shell | None = None

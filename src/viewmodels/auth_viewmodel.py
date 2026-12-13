@@ -5,12 +5,9 @@ import math
 import re
 import secrets
 import time
-import httpx
 from collections.abc import Callable
 
-from data.models import User
 from data.repository import DuplicateEmailError, Repository
-from services.api_client import APIClient
 from services.mailer import Mailer
 from security.auth import (
     hash_password,
@@ -41,13 +38,11 @@ class AuthViewModel:
         store: AppStore,
         mailer: Mailer | None = None,
         clock: Callable[[], float] = time.time,
-        api_client: APIClient | None = None,
     ) -> None:
         self._repo = repo
         self._store = store
         self._mailer = mailer or Mailer()
         self._clock = clock
-        self._api = api_client
 
     @property
     def needs_admin_setup(self) -> bool:
@@ -254,42 +249,6 @@ class AuthViewModel:
                 {"password": "Password is required."}
             )
 
-        # When the configured REST API is enabled, authenticate through it.
-        # Local SQLite authentication below remains available when no API client is injected.
-        if self._api is not None:
-            try:
-                data = self._api.login(email.strip(), password)
-                user_data = data["user"]
-                user = User(
-                    id=user_data["id"],
-                    full_name=user_data["full_name"],
-                    email=user_data["email"],
-                    course=user_data["course"],
-                    year_level=user_data["year_level"],
-                    role=user_data["role"],
-                    is_active=user_data["is_active"],
-                    email_verified=user_data["email_verified"],
-                    profile_picture=user_data.get("profile_picture"),
-                    created_at=user_data["created_at"],
-                )
-                self._store.current_user = user
-                self._store.notify("session")
-                return Result.success(data=user)
-            except httpx.HTTPStatusError as exc:
-                if exc.response.status_code == 401:
-                    return Result.failure(
-                        "Incorrect email or password.",
-                        {"password": "Incorrect email or password."},
-                    )
-                return Result.failure("Login failed. Please try again.")
-            except httpx.RequestError:
-                return Result.failure(
-                    "Cannot connect to the Learn2Earn server. "
-                    "Check your internet connection and try again."
-                )
-            except (KeyError, TypeError, ValueError):
-                return Result.failure("The server returned an invalid login response.")
-
         # Retrieve credentials.
         found = self._repo.get_credentials(email.strip())
 
@@ -395,38 +354,7 @@ class AuthViewModel:
 
 
     def validate_session(self) -> bool:
-        """Validate the local session or the configured REST API session."""
-        if self._api is not None:
-            if not self._api.access_token or self._store.current_user is None:
-                self._store.clear_session()
-                return False
-            try:
-                user_data = self._api.get_me()
-                self._store.current_user = User(
-                    id=user_data["id"],
-                    full_name=user_data["full_name"],
-                    email=user_data["email"],
-                    course=user_data["course"],
-                    year_level=user_data["year_level"],
-                    role=user_data["role"],
-                    is_active=user_data["is_active"],
-                    email_verified=user_data["email_verified"],
-                    profile_picture=user_data.get("profile_picture"),
-                    created_at=user_data["created_at"],
-                )
-                return True
-            except httpx.HTTPStatusError:
-                self._api.logout()
-                self._store.clear_session()
-                return False
-            except httpx.RequestError:
-                # A temporary network failure should not erase a valid local UI session.
-                return True
-            except (KeyError, TypeError, ValueError):
-                self._api.logout()
-                self._store.clear_session()
-                return False
-
+        """Validate the current session, its expiration, and the account status."""
         token = self._store.session_token
         if not token:
             if self._store.current_user is not None:
@@ -444,12 +372,7 @@ class AuthViewModel:
         return True
 
     def logout(self) -> None:
-        """Revoke the local session, notify the API when configured, and clear state."""
-        if self._api is not None:
-            try:
-                self._api.logout()
-            except httpx.RequestError:
-                pass
+        """Revoke the current session and clear the in-memory user state."""
         token = self._store.session_token
         if token:
             token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
