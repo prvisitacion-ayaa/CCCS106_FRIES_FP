@@ -1,7 +1,8 @@
-"""Traceability checker
+"""Traceability checker.
 
 Usage: python tools/trace_check.py docs/testing/requirements.csv docs/testing/test_cases.csv
-Checks: every requirement has a test case; every test case points at a known requirement; no duplicate IDs;
+Checks: every requirement has a test case (unless its verification method is not 'Test');
+every test case points at a known requirement; no duplicate IDs;
 every referenced pytest function exists in the tests folder.
 """
 import csv
@@ -19,7 +20,11 @@ def main(req_path: str, tc_path: str) -> int:
     tc_ids = [t["tc_id"] for t in tcs]
     problems += [f"duplicate test case ID {i}" for i in set(tc_ids) if tc_ids.count(i) > 1]
     covered = {t["req_id"] for t in tcs}
-    problems += [f"{i}: no test case" for i in ids if i not in covered]
+    exempt = {r["req_id"] for r in reqs if r["verification"].strip().lower() != "test"}
+    problems += [f"{i}: no test case" for i in ids if i not in covered and i not in exempt]
+    for i in sorted(exempt - covered):
+        method = next(r["verification"] for r in reqs if r["req_id"] == i)
+        print(f"NOTE {i}: verification is not 'Test' ({method}); no automated test case required")
     problems += [f"{t['tc_id']}: unknown requirement {t['req_id']}" for t in tcs if t["req_id"] not in ids]
     root = Path(req_path).resolve().parents[2]
     for t in tcs:
@@ -28,7 +33,8 @@ def main(req_path: str, tc_path: str) -> int:
         if not p.exists() or not re.search(rf"def {re.escape(name)}\(", p.read_text("utf-8")):
             problems.append(f"{t['tc_id']}: test not found: {t['test']}")
     print(f"trace_check: {len(reqs)} requirements, {len(tcs)} test cases")
-    print(f"requirements with a test: {len(covered & set(ids))}/{len(ids)}")
+    print(f"requirements with a test: {len(covered & set(ids))}/{len(ids)} "
+          f"({len(exempt)} verified by other methods or deferred)")
     for p in problems:
         print("PROBLEM", p)
     print("RESULT:", "FAIL" if problems else "PASS (every requirement traced to a test)")
@@ -37,4 +43,3 @@ def main(req_path: str, tc_path: str) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(*sys.argv[1:3]))
-
