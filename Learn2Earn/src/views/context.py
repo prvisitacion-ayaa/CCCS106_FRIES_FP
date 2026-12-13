@@ -78,15 +78,6 @@ class ViewContext:
         self.progress.visible = flag
         self.page.update()
 
-    def _session_is_valid(self) -> bool:
-        """Validate authenticated UI actions and return to login if the session expired."""
-        if self.vm.store.current_user is None:
-            return True
-        if self.vm.auth.validate_session():
-            return True
-        self.logout()
-        return False
-
     def guard(self, handler: Callable) -> Callable:
         """Wrap an event handler and handle errors for sync and async handlers."""
 
@@ -95,8 +86,6 @@ class ViewContext:
             @functools.wraps(handler)
             async def async_wrapper(*args, **kwargs):
                 try:
-                    if not self._session_is_valid():
-                        return None
                     return await handler(*args, **kwargs)
                 except Exception:
                     log.exception("Unhandled error in %s", handler.__name__)
@@ -112,8 +101,6 @@ class ViewContext:
         @functools.wraps(handler)
         def wrapper(*args, **kwargs):
             try:
-                if not self._session_is_valid():
-                    return None
                 return handler(*args, **kwargs)
             except Exception:
                 log.exception("Unhandled error in %s", handler.__name__)

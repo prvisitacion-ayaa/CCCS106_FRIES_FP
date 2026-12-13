@@ -2,7 +2,6 @@
 
 import sqlite3
 import threading
-import time
 from pathlib import Path
 import calendar
 from datetime import datetime, timedelta, timezone
@@ -304,62 +303,9 @@ class Repository:
         """True when at least one administrator account exists."""
         return self.count_users("admin") > 0
 
-    def create_session(
-        self, user_id: int, token_hash: str, now: float, expires_at: float
-    ) -> None:
-        """Create a session using only a one-way hash of its secret token."""
-        with self._lock, self._conn:
-            self._conn.execute(
-                "INSERT INTO user_sessions (user_id, token_hash, created_at, expires_at) "
-                "VALUES (?, ?, ?, ?)",
-                (user_id, token_hash, now, expires_at),
-            )
-
-    def validate_session(self, token_hash: str, now: float):
-        """Return the active account for a valid, unexpired session."""
-        row = self._one(
-            """
-            SELECT users.*
-            FROM user_sessions
-            JOIN users ON users.id = user_sessions.user_id
-            WHERE user_sessions.token_hash = ?
-              AND user_sessions.revoked_at IS NULL
-              AND user_sessions.expires_at > ?
-              AND users.is_active = 1
-            """,
-            (token_hash, now),
-        )
-        return _user(row) if row else None
-
-    def revoke_session(self, token_hash: str, now: float) -> None:
-        """Revoke one session."""
-        self._write(
-            "UPDATE user_sessions SET revoked_at = ? "
-            "WHERE token_hash = ? AND revoked_at IS NULL",
-            (now, token_hash),
-        )
-
-    def revoke_user_sessions(self, user_id: int, now: float) -> None:
-        """Revoke every active session belonging to an account."""
-        self._write(
-            "UPDATE user_sessions SET revoked_at = ? "
-            "WHERE user_id = ? AND revoked_at IS NULL",
-            (now, user_id),
-        )
-
     def set_user_active(self, user_id: int, active: bool) -> None:
-        """Enable or disable an account; disabling also revokes all its sessions."""
-        with self._lock, self._conn:
-            self._conn.execute(
-                "UPDATE users SET is_active = ? WHERE id = ?",
-                (int(active), user_id),
-            )
-            if not active:
-                self._conn.execute(
-                    "UPDATE user_sessions SET revoked_at = ? "
-                    "WHERE user_id = ? AND revoked_at IS NULL",
-                    (time.time(), user_id),
-                )
+        """Enable or disable an account."""
+        self._write("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
     def set_email_verified(self, user_id: int) -> None:
         """Mark an existing account's email address as verified."""
@@ -941,80 +887,9 @@ class Repository:
 
     def set_password(self, user_id: int, password_hash: str, salt: str) -> None:
         """Replace a user's stored password hash."""
-        now = time.time()
-        with self._lock, self._conn:
-            self._conn.execute(
-                "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
-                (password_hash, salt, user_id),
-            )
-            self._conn.execute(
-                "UPDATE user_sessions SET revoked_at = ? "
-                "WHERE user_id = ? AND revoked_at IS NULL",
-                (now, user_id),
-            )
-
-        # ---- login lockout ----------------------------------------------------
-
-    def get_login_lockout(self, user_id: int) -> tuple[int, float | None]:
-        """Return the failed login count and lockout expiration for an account."""
-        row = self._one(
-            "SELECT failed_attempts, locked_until "
-            "FROM login_attempts WHERE user_id = ?",
-            (user_id,),
-        )
-
-        if row is None:
-            return 0, None
-
-        return row["failed_attempts"], row["locked_until"]
-
-    def record_failed_login(
-        self,
-        user_id: int,
-        now: float,
-        max_attempts: int,
-        lockout_seconds: int,
-    ) -> tuple[int, float | None]:
-        """Record a failed login and lock the account at the configured threshold."""
-        with self._lock, self._conn:
-            row = self._conn.execute(
-                "SELECT failed_attempts, locked_until "
-                "FROM login_attempts WHERE user_id = ?",
-                (user_id,),
-            ).fetchone()
-
-            attempts = row["failed_attempts"] if row else 0
-            locked_until = row["locked_until"] if row else None
-
-            # Start a fresh count if an earlier lockout has expired.
-            if locked_until is not None and locked_until <= now:
-                attempts = 0
-
-            attempts += 1
-
-            if attempts >= max_attempts:
-                locked_until = now + lockout_seconds
-            else:
-                locked_until = None
-
-            self._conn.execute(
-                """
-                INSERT INTO login_attempts (user_id, failed_attempts, locked_until)
-                VALUES (?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET
-                    failed_attempts = excluded.failed_attempts,
-                    locked_until = excluded.locked_until
-                """,
-                (user_id, attempts, locked_until),
-            )
-
-            return attempts, locked_until
-
-    def clear_login_attempts(self, user_id: int) -> None:
-        """Clear failed login attempts after a successful login or expired lockout."""
         self._write(
-            "DELETE FROM login_attempts WHERE user_id = ?",
-            (user_id,),
+            "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
+            (password_hash, salt, user_id),
         )
 
     # ---- pending student registrations -----------------------------------

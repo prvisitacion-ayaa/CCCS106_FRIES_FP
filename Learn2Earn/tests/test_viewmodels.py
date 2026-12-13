@@ -54,12 +54,10 @@ def test_register_duplicate_email(vm):
     assert "email" in second.errors
 
 
-def test_login_failures_show_specific_messages(vm, student):
+def test_login_failures_share_one_message(vm, student):
     unknown = vm.auth.login("nobody@my.cspc.edu.ph", "Password1")
     wrong = vm.auth.login(student.email, "WrongPass9")
-
-    assert unknown.message == "This email is not registered."
-    assert wrong.message == "Incorrect email or password."
+    assert unknown.message == wrong.message == "Incorrect email or password."
 
 
 def test_disabled_account_cannot_login(vm, student, repo):

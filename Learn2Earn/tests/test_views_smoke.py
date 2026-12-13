@@ -35,20 +35,14 @@ class FakePage:
         return types.SimpleNamespace()
 
 
-
 @pytest.fixture
 def make_ctx(repo):
     def build(user, width=1100):
         vm = build_viewmodels(repo)
-
-        # Create a real authenticated session for the test user.
-        result = vm.auth.login(user.email, "Password1")
-        assert result.ok, f"Test login failed: {result.message}"
-
+        vm.store.current_user = user
         return ViewContext(FakePage(width), vm)
 
     return build
-
 
 
 # ---- dark mode --------------------------------------------------------------------------

@@ -191,12 +191,9 @@ def test_start_forgot_password_does_not_send_mail_for_unknown_account(
     )
 
     assert known.ok
-    assert not unknown.ok
-
-    assert unknown.message == "This email is not registered."
+    assert unknown.ok
+    assert known.message == unknown.message
     assert unknown.data is None
-
-    # Only the registered email should receive a reset email.
     assert len(mailer.sent) == 1
 
 
