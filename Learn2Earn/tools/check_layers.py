@@ -1,9 +1,10 @@
-"""Layer checker for the MVVM layout
+"""Layer checker for the MVVM layout.
 
 Usage: python tools/check_layers.py src
-Rule map: views -> viewmodels; viewmodels -> data, services; data and services import no other layer.
-Views may also import data.models and services result types (read-only value objects); this is the
-only exception and is recorded in docs/architecture/adr/ADR-002.
+Rule map: views -> viewmodels; viewmodels -> data, services; services -> data;
+data imports no other layer.
+Views may also import data.models and services.accuracy (read-only value objects);
+this exception is recorded in ADR-0006.
 """
 import ast
 import sys
@@ -49,4 +50,3 @@ def main(root: str) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "src"))
-
