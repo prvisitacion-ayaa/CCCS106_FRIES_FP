@@ -1,0 +1,37 @@
+query,relevant_topics
+how do I store values and what types does python have,Python Basics
+explain classes objects inheritance and constructors,Object-Oriented Programming
+a function that calls itself with a base case,Recursion
+how to open and write a text file in python,File Handling
+write a query that joins two tables and counts rows per group,SQL Fundamentals
+removing repeated data by splitting tables into normal forms,Normalization
+what does it mean when a database transaction rolls back,Transactions
+drawing entities and relationships before building the database,ER Modeling
+what does each layer of the OSI reference model do,OSI Model
+how many hosts fit in a /24 subnet mask,IP Addressing and Subnetting
+what happens when I type a web address into the browser,DNS and HTTP
+firewall encryption and keeping network traffic safe,Network Security
+how are nodes chained with pointers and the head of the list,Linked Lists
+last in first out and first in first out structures,Stacks and Queues
+tree where smaller values go left and larger go right,Binary Trees
+how do keys map to buckets and what is a collision,Hash Tables
+which sorting method is fastest and which is stable,Sorting
+how does running time grow as the input gets bigger,Big O Notation
+visiting every vertex level by level with a queue,Graph Traversal
+caching results of subproblems to avoid repeating work,Dynamic Programming
+how do I style a page with selectors margins and flexbox,HTML and CSS
+changing a web page when the user clicks a button,JavaScript DOM
+designing endpoints that use GET POST PUT and DELETE,REST APIs
+stopping sql injection and cross site scripting,Web Security
+phases of building software from requirements to maintenance,SDLC
+product owner scrum master sprint and standup,Agile and Scrum
+diagrams that show actors use cases and class relationships,UML Diagrams
+unit tests integration tests and regression testing,Software Testing
+difference between a process and a thread,Processes and Threads
+how does the operating system decide which process runs next,CPU Scheduling
+pages frames and what happens on a page fault,Memory Management
+processes waiting forever for each other's resources,Deadlocks
+how do computers keep programs from running out of memory,Memory Management
+sorting and searching efficiently with logarithmic time,Sorting;Big O Notation;Binary Trees
+tools to keep data correct when many users update at once,Transactions
+undo feature and function calls in a program,Stacks and Queues
