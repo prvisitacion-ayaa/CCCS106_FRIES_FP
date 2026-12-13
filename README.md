@@ -1,11 +1,22 @@
 # Learn2Earn: An Academic Note-Sharing and Reward Platform
 
+*Share Knowledge. Earn Rewards. Learn Together.*
+
+## Demo Videos
+
+| Course | Video (YouTube, Unlisted) |
+|---|---|
+| CCCS 106 – demo and code walkthrough | **TODO (team):** paste link |
+| CS 3110 – requirements, design, verification and demo | **TODO (team):** paste link (add in a README-only commit after the release tag) |
+
+**Release:** `v1.0.0` (annotated Git tag and GitHub Release) – **TODO (team):** link to the GitHub Release page.
+
 **Project:** Learn2Earn  
 **Institution:** Camarines Sur Polytechnic Colleges (CSPC)  
 **Department:** College of Computer Studies  
-**Courses:** CCCS 106 – Application Development and Emerging Technologies / CS 319 – Information Assurance and Security  
+**Courses:** CCCS 106 – Application Development and Emerging Technologies / CS 319 – Information Assurance and Security / CS 3110 – Software Engineering 1  
 **Application Version:** 1.0.0  
-**Project Status:** Prototype – Integrated Development
+**Project Status:** Release 1.0.0
 
 ---
 
@@ -94,20 +105,22 @@ Learn Points are internal platform rewards and do not represent cash or monetary
 
 ## 3. Technology Stack
 
-| Technology | Purpose |
-|---|---|
-| Python 3.12+ | Main programming language |
-| Flet 0.86.5 | Desktop application interface |
-| SQLite | Local database |
-| FastAPI | Backend API |
-| HTTPX | API communication |
-| scikit-learn | TF-IDF and cosine similarity |
-| bcrypt | Password hashing |
-| cryptography | Encryption utilities |
-| pypdf | PDF text extraction |
-| pytest | Automated testing |
-| pytest-cov | Test coverage |
-| Ruff | Code quality and linting |
+| Technology | Purpose | License |
+|---|---|---|
+| Python 3.12+ | Main programming language | PSF License |
+| Flet 0.86.5 | Desktop application interface | Apache-2.0 |
+| SQLite | Local database | Public domain |
+| FastAPI | Backend API | MIT |
+| HTTPX | API communication | BSD-3-Clause |
+| scikit-learn | TF-IDF and cosine similarity | BSD-3-Clause |
+| bcrypt | Password hashing | Apache-2.0 |
+| cryptography | Encryption utilities | Apache-2.0 or BSD-3-Clause |
+| pypdf | PDF text extraction | BSD-3-Clause |
+| pytest | Automated testing | MIT |
+| pytest-cov | Test coverage | MIT |
+| Ruff | Code quality and linting | MIT |
+
+Licenses are listed from each project's published license; **TODO (team):** confirm against the installed versions (for example with `pip-licenses`).
 
 ---
 
@@ -226,10 +239,22 @@ Learn2Earn/
 │   ├── bia_and_recovery.md
 │   ├── test_and_pentest_report.md
 │   ├── dev_log.md
-│   └── contribution_and_ai_statement.md
+│   ├── contribution_and_ai_statement.md
+│   ├── CS3110_FRIES_Capstone_Manuscript.pdf
+│   ├── srs/                    # SRS diagrams and sources
+│   ├── architecture/           # architecture diagrams and ADR sources
+│   ├── testing/                # requirements.csv, test_cases.csv
+│   ├── release/                # release plan
+│   ├── planning/               # estimate and risk register
+│   └── evidence/               # pytest, coverage, layer check, trace check output
 │
 ├── scripts/
 │   └── seed_demo.py
+│
+├── tools/                      # CS 3110 verification tools
+│   ├── check_layers.py
+│   ├── trace_check.py
+│   └── pm_toolkit.py
 │
 ├── src/
 │   ├── assets/
@@ -288,13 +313,13 @@ Before running the project, install:
 ### Step 1: Clone the Repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/<owner>/<repository>.git   # TODO (team): replace with the real URL
 ```
 
 Navigate to the project directory:
 
 ```bash
-cd Learn2Earn
+cd <repository>/Learn2Earn
 ```
 
 ### Step 2: Create a Virtual Environment
@@ -378,7 +403,7 @@ Run code-quality checks:
 ruff check .
 ```
 
-All test results should be reviewed before considering the application ready for submission.
+Test results for the release are saved in `docs/evidence/` (see Section 17).
 
 ---
 
@@ -404,9 +429,7 @@ Run dependency vulnerability checks:
 pip-audit -r requirements.txt
 ```
 
-Record the results of security testing and document any identified vulnerabilities.
-
-Do not report a security scan as passed without executing and reviewing its results against the final project.
+Results of the final security scans are recorded in `docs/test_and_pentest_report.md`. **TODO (team):** run both tools on the release and record the actual results there; this README does not claim a pass until that is done.
 
 ---
 
@@ -497,7 +520,7 @@ These limitations are documented to distinguish implemented components from requ
 | Devine Grace S. Villazer | Project development |
 | Micabelle Allison L. Nomo | Testing and test verification |
 
-Update responsibilities according to the team's final approved task assignments.
+**TODO (team):** confirm each member's final responsibilities (the CS 3110 manuscript lists roles from the Concept Paper).
 
 ---
 
@@ -515,6 +538,9 @@ Additional project documentation is available in the `docs/` directory.
 | `test_and_pentest_report.md` | Testing and penetration-testing documentation |
 | `dev_log.md` | Development history |
 | `contribution_and_ai_statement.md` | Contribution and AI-use disclosure |
+| `CS3110_FRIES_Capstone_Manuscript.pdf` | CS 3110 capstone manuscript (SRS, architecture, verification, project management) |
+| `testing/requirements.csv`, `testing/test_cases.csv` | Requirements and test cases used by the traceability check |
+| `evidence/` | Saved output of the test, coverage, layer and trace checks |
 
 ---
 
@@ -531,5 +557,45 @@ See the `LICENSE` file for additional information.
 Learn2Earn is developed as an academic project for the College of Computer Studies at Camarines Sur Polytechnic Colleges.
 
 The project demonstrates the application of software engineering, application development, database management, information assurance, security principles, and collaborative learning through a student-centered academic resource-sharing platform.
+## 17. Software Engineering (CS 3110)
 
-**Learn2Earn – Share Knowledge. Earn Rewards. Learn Together.**
+This repository is the system specified, designed and verified in the CS 3110 capstone manuscript (`docs/CS3110_FRIES_Capstone_Manuscript.pdf`).
+
+### Where to find each deliverable
+
+| Deliverable | Location |
+|---|---|
+| Final SRS (ISO/IEC/IEEE 29148), UML diagrams | Manuscript Part I; diagram sources in `docs/srs/` |
+| Architecture, decision records, design patterns | Manuscript Part II; sources in `docs/architecture/` |
+| Verification and validation | Manuscript Part III; `docs/testing/`, `docs/evidence/` |
+| Configuration and project management | Manuscript Part IV; `CHANGELOG.md`, `docs/release/`, `docs/planning/` |
+| Working prototype | Git tag `v1.0.0` and its GitHub Release |
+| Demo video | See the links at the top of this file |
+
+### Reproduce the verification evidence
+
+Run from the repository root:
+
+```bash
+python -m coverage run --branch -m pytest -q > docs/evidence/pytest.txt
+python -m coverage report -m --include="src/viewmodels/*,src/services/*" > docs/evidence/coverage.txt
+python tools/check_layers.py src > docs/evidence/check_layers.txt
+python tools/trace_check.py docs/testing/requirements.csv docs/testing/test_cases.csv > docs/evidence/trace_check.txt
+```
+
+`docs/testing/requirements.csv` lists every requirement with its ID and verification method, and `docs/testing/test_cases.csv` maps each automated test to a requirement. `tools/trace_check.py` fails if a requirement has no test case or a test case points to a missing test.
+
+### Deferred or partial requirements
+
+| Requirement | State | Reason |
+|---|---|---|
+| REQ-F-035 – OCR for scanned PDFs and images | Deferred | Out of scope for v1.0.0; students paste text from scans instead. |
+| REQ-NF-PORT-002 – packaged Windows build | Partially implemented | Packaged build is not yet verified (see Section 12, item 8). |
+
+**TODO (team):** add any other requirement from `docs/testing/requirements.csv` that the final release does not fully implement.
+
+### Data and ethics
+
+- Only synthetic data is used in the demo data, tests and screenshots. No real student data is stored in this repository.
+- Learn Points have no cash value.
+- AI-tool use is disclosed in `docs/contribution_and_ai_statement.md` and in the manuscript's AI Use Disclosure table.
