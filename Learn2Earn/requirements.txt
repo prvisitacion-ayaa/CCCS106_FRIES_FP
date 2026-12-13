@@ -8,3 +8,5 @@ pytest-cov==6.2.1
 ruff==0.16.9
 pypdf==6.17.0
 fastapi==0.144.0
+bcrypt==5.1.0
+cryptography>=44.0.0

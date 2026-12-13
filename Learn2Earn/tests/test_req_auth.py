@@ -6,7 +6,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from services.security import ITERATIONS, hash_password, verify_password
+from services.security import (
+    ITERATIONS,
+    hash_password,
+    verify_password,
+)
+
+from security.auth import (
+    BCRYPT_MARKER,
+    verify_password as verify_account_password,
+)
 from tests.test_reset_and_files import Clock, FakeMailer
 from viewmodels import validation as v
 from viewmodels.factory import build_viewmodels
@@ -73,9 +82,62 @@ def test_registered_password_is_never_stored_in_plain_text(repo):
 
     assert first.user.email_verified
     assert second.user.email_verified
-    assert first.salt != second.salt
+    # Bcrypt stores a unique random salt inside each password hash.
+    assert first.password_hash != second.password_hash
     assert first.password_hash != second.password_hash
     assert GOOD_PASSWORD not in _dump(repo)
+
+
+def test_legacy_password_is_migrated_to_bcrypt_after_login(repo):
+    """A successful login upgrades a legacy PBKDF2 password to bcrypt."""
+    mailer = FakeMailer()
+    auth = build_viewmodels(repo, mailer=mailer).auth
+    email = "legacy@my.cspc.edu.ph"
+
+    # Create a valid, verified student account.
+    registered = _register_and_verify(
+        auth,
+        mailer,
+        "Legacy Student",
+        email,
+    )
+    assert registered.ok
+
+    # Replace the account password with a legacy PBKDF2 hash.
+    credentials = repo.get_credentials(email)
+    legacy_hash, legacy_salt = hash_password(GOOD_PASSWORD)
+
+    repo.set_password(
+        credentials.user.id,
+        legacy_hash,
+        legacy_salt,
+    )
+
+    # Confirm the account currently has a legacy password.
+    before_login = repo.get_credentials(email)
+    assert before_login.password_hash == legacy_hash
+
+    # Successful login should automatically migrate the password.
+    result = auth.login(email, GOOD_PASSWORD)
+    assert result.ok
+
+    # Confirm the database now contains a bcrypt password.
+    migrated = repo.get_credentials(email)
+
+    assert migrated.password_hash != legacy_hash
+    assert migrated.salt == BCRYPT_MARKER
+    assert verify_account_password(
+        GOOD_PASSWORD,
+        migrated.password_hash,
+        migrated.salt,
+    )
+
+    # Confirm the migrated password works on a subsequent login.
+    auth.logout()
+    second_login = auth.login(email, GOOD_PASSWORD)
+
+    assert second_login.ok
+
 
 
 def test_user_objects_never_carry_the_hash(vm, student):
@@ -224,16 +286,34 @@ def test_login_success_sets_shared_user_and_notifies_session(vm, student):
     assert "session" in topics
 
 
-def test_login_failures_name_the_wrong_field(vm, student):
-    """Documents the current policy: the form tells the user WHICH field was wrong.
 
-    (The older test test_login_failures_share_one_message expects one generic message instead;
-    decide which policy you want and keep only one of the two tests.)
-    """
-    assert vm.auth.login("", "x").errors == {"email": "Email is required."}
-    assert vm.auth.login("a@my.cspc.edu.ph", "").errors == {"password": "Password is required."}
-    assert "email" in vm.auth.login("nobody@my.cspc.edu.ph", "Password1").errors
-    assert "password" in vm.auth.login(student.email, "WrongPass9").errors
+def test_login_failures_name_the_wrong_field(vm, student):
+    """Checks the specific error messages for login failures."""
+
+    assert vm.auth.login("", "x").errors == {
+        "email": "Email is required."
+    }
+
+    assert vm.auth.login("a@my.cspc.edu.ph", "").errors == {
+        "password": "Password is required."
+    }
+
+    unknown_email = vm.auth.login(
+        "nobody@my.cspc.edu.ph", "Password1"
+    )
+
+    wrong_password = vm.auth.login(
+        student.email, "WrongPass9"
+    )
+
+    assert unknown_email.errors == {
+        "email": "This email is not registered."
+    }
+
+    assert wrong_password.errors == {
+        "password": "Incorrect email or password."
+    }
+
     assert vm.store.current_user is None
 
 
