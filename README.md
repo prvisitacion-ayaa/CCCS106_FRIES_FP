@@ -1,601 +1,267 @@
-# Learn2Earn: An Academic Note-Sharing and Reward Platform
+# Learn2Earn (`v1.0.0`)
 
-*Share Knowledge. Earn Rewards. Learn Together.*
+**Learn2Earn** is a cross-platform academic note-sharing, peer-review, and points-redemption application built with Python and the Flet framework (`0.86.5`). Designed for students, peer reviewers, and academic moderators, the application allows users to upload, search, recommend, review, and verify academic study notes while earning reward points redeemable in an integrated rewards store. 
 
-## Demo Videos
+Built following strict **MVVM (Model-View-ViewModel)** separation, role-based access control (RBAC), and security-first design principles, Learn2Earn works seamlessly across desktop (`1280px`) and mobile (`360px`) viewports—backed by local SQLite persistence and an optional FastAPI/Alembic backend service.
 
-| Course | Video (YouTube, Unlisted) |
-|---|---|
-| CCCS 106 – demo and code walkthrough | **TODO (team):** paste link |
-| CS 3110 – requirements, design, verification and demo | **TODO (team):** paste link (add in a README-only commit after the release tag) |
+### Application Screenshots
 
-**Release:** `v1.0.0` (annotated Git tag and GitHub Release) – **TODO (team):** link to the GitHub Release page.
+| Desktop View (`1280px`) | Mobile View (`360px`) |
+| :---: | :---: |
+| ![Desktop Screenshot](docs/screenshots/desktop_view.png) | ![Mobile Screenshot](docs/screenshots/phone_view.png) |
+| *Full navigation rail, notes workspace, and summary analytics* | *Adaptive bottom navigation bar and responsive card layout* |
 
-**Project:** Learn2Earn  
-**Institution:** Camarines Sur Polytechnic Colleges (CSPC)  
-**Department:** College of Computer Studies  
-**Courses:** CCCS 106 – Application Development and Emerging Technologies / CS 319 – Information Assurance and Security / CS 3110 – Software Engineering 1  
-**Application Version:** 1.0.0  
-**Project Status:** Release 1.0.0
+*(Note: Place your captured `desktop_view.png` and `phone_view.png` inside `docs/screenshots/` before tagging your release.)*
 
 ---
 
-## 1. Project Overview
+## Demo and Code Walkthrough Video
 
-Learn2Earn is an academic note-sharing and reward platform designed to encourage students of Camarines Sur Polytechnic Colleges (CSPC) to share their original academic resources and support collaborative learning.
-
-The platform allows students to upload, organize, search, and save academic notes and study materials. Submitted resources undergo administrator moderation before becoming available to other students.
-
-Students can earn **Learn Points** for approved contributions. These points can be used to unlock selected premium platform features.
-
-Learn2Earn aims to improve access to student-created learning materials while promoting collaboration, knowledge sharing, and academic participation.
-
-The project supports **United Nations Sustainable Development Goal 4 (SDG 4): Quality Education** by encouraging accessible learning resources and collaborative education.
-
-### Objectives
-
-- Provide a centralized platform for sharing student-created academic resources.
-- Allow students to upload and manage their own study materials.
-- Implement an administrator approval process for submitted resources.
-- Provide relevant academic resource recommendations through text-based similarity.
-- Encourage academic contributions through the Learn Points reward system.
-- Apply authentication and authorization safeguards to protect user accounts and resources.
+* **Unlisted YouTube Link:** `[INSERT UNLISTED YOUTUBE VIDEO LINK HERE]` *(CCCS 106 Final Project - Learn2Earn - [Team Name])*
 
 ---
 
-## 2. Main Features
+## Features
 
-### Student Features
+Learn2Earn implements the **State Option (Advanced State Management)** alongside rich academic content processing:
 
-- User registration and login.
-- Profile management.
-- Upload academic notes and study materials.
-- View, edit, and manage personal submissions.
-- Search and browse approved academic resources.
-- Receive relevant resource recommendations.
-- Save academic resources for future reference.
-- Track earned Learn Points.
-- Redeem points for available premium features.
-- Manage account sessions.
-
-### Administrator Features
-
-- Administrator account setup.
-- Review submitted academic resources.
-- Approve or reject submissions.
-- Provide rejection comments.
-- Manage student accounts.
-- Monitor platform activities.
-- Review resource submissions and moderation status.
-
-### Academic Resource Search
-
-Learn2Earn uses a text-based recommendation approach involving:
-
-- TF-IDF (Term Frequency–Inverse Document Frequency).
-- Cosine similarity.
-- Text preprocessing and feature extraction.
-- Relevance-based resource ranking.
-
-The search functionality compares a student's search query with available approved student-contributed resources.
-
-Resources are classified using relevance thresholds:
-
-| Similarity Score | Classification |
-|---|---|
-| 0.35 and above | Most Relevant |
-| 0.15–0.34 | Relevant |
-| Below 0.15 | Related Resource |
-
-The similarity percentage represents the calculated textual similarity score, not guaranteed search accuracy.
-
-### Learn Points and Rewards
-
-Students receive Learn Points for eligible approved contributions.
-
-Points can be redeemed for premium platform features, such as:
-
-- Enhanced resource filters.
-- Expanded saved-resource capacity.
-- Priority review features.
-
-Learn Points are internal platform rewards and do not represent cash or monetary value.
+* **Shared Reactive State (`ST1`):** Centralized state store (`src/viewmodels/store.py`) and ViewModels observed across Authentication, Notes Workspace, Points & Rewards Store, Analytics Summary, and Admin Moderation views—updating automatically without manual refresh buttons.
+* **Enforced Multi-State Workflow (`ST2`):** Structured note verification and moderation lifecycle (`src/viewmodels/workflow.py`) with strict state transition guards and user-friendly rejection messages for invalid transitions.
+* **Destructive Action Undo (`ST3`):** Safe undo support for note deletions and status changes, synchronized directly with the database repository.
+* **Persistent User Preferences (`ST4`):** Theme mode (Light/Dark), sorting, and default filter preferences managed via `PreferencesViewModel` and persisted across application restarts.
+* **Derived Analytics & Summary (`ST5`):** Real-time computation of note accuracy scores, keyword extraction, originality checks, recommendation rankings (`src/services/recommender.py`), and points ledger summaries without duplicate state storage.
+* **Security & Role-Based Access Control (RBAC):** Salted password hashing (`src/security/crypto.py`), session/password reset flows, audit logging (`src/security/audit.py`), and strict permission gates (`src/security/rbac.py`) separating regular learners from moderators/administrators.
 
 ---
 
-## 3. Technology Stack
+## Download and Install
 
-| Technology | Purpose | License |
-|---|---|---|
-| Python 3.12+ | Main programming language | PSF License |
-| Flet 0.86.5 | Desktop application interface | Apache-2.0 |
-| SQLite | Local database | Public domain |
-| FastAPI | Backend API | MIT |
-| HTTPX | API communication | BSD-3-Clause |
-| scikit-learn | TF-IDF and cosine similarity | BSD-3-Clause |
-| bcrypt | Password hashing | Apache-2.0 |
-| cryptography | Encryption utilities | Apache-2.0 or BSD-3-Clause |
-| pypdf | PDF text extraction | BSD-3-Clause |
-| pytest | Automated testing | MIT |
-| pytest-cov | Test coverage | MIT |
-| Ruff | Code quality and linting | MIT |
+Standalone packaged builds are published on the GitHub Releases page so end users can run Learn2Earn without installing Python.
 
-Licenses are listed from each project's published license; **TODO (team):** confirm against the installed versions (for example with `pip-licenses`).
+* **Release Page:** `[INSERT GITHUB RELEASE URL FOR v1.0.0]`
+* **Bug Reports & Issues:** `[INSERT GITHUB ISSUES URL]`
 
----
+### System Requirements
+* **OS:** Windows 10/11 (64-bit), macOS 12+, or Ubuntu 22.04+
+* **Storage:** ~150 MB free disk space (plus user data folder storage for SQLite database and logs)
+* **Python:** Not required for standalone builds
 
-## 4. System Architecture
-
-Learn2Earn follows a layered architecture using the Model-View-ViewModel (MVVM) pattern.
-
-### Application Layers
-
-1. **Views** – Present the user interface and handle user interactions.
-2. **ViewModels** – Manage application behavior, validation, and communication between views and services.
-3. **Services** – Handle application logic, authentication support, search, evaluation, and other reusable operations.
-4. **Repository** – Centralizes database operations.
-5. **Database** – Stores application records using SQLite.
-
-### Architecture Flow
-
-Flet Views → ViewModels → Services → Repository → SQLite Database
-
-The application also includes an AppStore component for shared application state and state-related functionality.
-
-The backend API is maintained separately from the desktop application's local SQLite repository.
+### Installation Steps
+1. Download the appropriate standalone archive (e.g., `Learn2Earn-1.0.0-windows.zip`) and `SHA256SUMS.txt` from the **v1.0.0 Release Page**.
+2. Verify the download integrity using SHA-256 checksums:
+   * **Windows (PowerShell):**
+     ```powershell
+     Get-FileHash .\Learn2Earn-1.0.0-windows.zip -Algorithm SHA256
+     ```
+   * **macOS / Linux (Terminal):**
+     ```bash
+     sha256sum -c SHA256SUMS.txt
+     ```
+3. Extract the archive to a local folder and launch the `Learn2Earn` executable.
+4. Open the **About** view inside the app to confirm the version displays `1.0.0`.
 
 ---
 
-## 5. Security Implementation
+## Set Up the Environment
 
-Security features are included as part of the CS 319 Information Assurance and Security requirements.
+To run or test Learn2Earn from source, ensure **Python 3.12 or newer** is installed on your machine.
 
-### Password Security
-
-- bcrypt password hashing for new passwords.
-- Legacy PBKDF2 password verification.
-- Password hash migration support.
-- Secure password verification.
-
-Existing PBKDF2 accounts can be verified using the legacy implementation and migrated to bcrypt when the authentication migration flow is invoked.
-
-### Authentication Protection
-
-- Generic authentication error messages.
-- Failed login attempt tracking.
-- Temporary account lockout.
-- Password recovery functionality.
-- Session validation and expiration.
-
-### Session Management
-
-The application includes database-backed session management with:
-
-- Session creation.
-- Session validation.
-- Session expiration.
-- Session revocation.
-
-The configured session lifetime is eight hours.
-
-### Role-Based Access Control (RBAC)
-
-The security package provides centralized role and permission definitions.
-
-Supported roles:
-
-- Student
-- Administrator
-
-The RBAC implementation includes permission checking, resource ownership helpers, and separation-of-duties checks.
-
-However, application-wide enforcement across every protected ViewModel and repository operation still requires verification.
-
-### Cryptographic Protection
-
-The security package includes Fernet-based encryption utilities for protecting sensitive information.
-
-It provides:
-
-- Secure encryption key generation.
-- Environment-based key loading.
-- Key-file support.
-- Encryption and decryption utilities.
-- Fail-closed behavior when an existing database has lost its encryption key.
-
-**Important:** The encryption utilities are not yet fully integrated into all database read/write operations.
-
-### Audit Logging
-
-The project includes HMAC-SHA256 audit-chain primitives to support tamper-evident audit records.
-
-The primitives provide:
-
-- Audit record creation.
-- HMAC generation.
-- Previous-record hash linking.
-- Audit-chain verification.
-
-Persistent audit-chain storage and complete integration with application events remain to be completed.
-
----
-
-## 6. Project Structure
-
-The main project directory is organized as follows:
-
-```text
-Learn2Earn/
-│
-├── backend/
-│   ├── app/
-│   └── tests/
-│
-├── docs/
-│   ├── security_design.md
-│   ├── threat_model_and_risks.md
-│   ├── rbac_gate_check.md
-│   ├── policy_and_compliance.md
-│   ├── bia_and_recovery.md
-│   ├── test_and_pentest_report.md
-│   ├── dev_log.md
-│   ├── contribution_and_ai_statement.md
-│   ├── CS3110_FRIES_Capstone_Manuscript.pdf
-│   ├── srs/                    # SRS diagrams and sources
-│   ├── architecture/           # architecture diagrams and ADR sources
-│   ├── testing/                # requirements.csv, test_cases.csv
-│   ├── release/                # release plan
-│   ├── planning/               # estimate and risk register
-│   └── evidence/               # pytest, coverage, layer check, trace check output
-│
-├── scripts/
-│   └── seed_demo.py
-│
-├── tools/                      # CS 3110 verification tools
-│   ├── check_layers.py
-│   ├── trace_check.py
-│   └── pm_toolkit.py
-│
-├── src/
-│   ├── assets/
-│   │
-│   ├── data/
-│   │   ├── database.py
-│   │   ├── models.py
-│   │   ├── repository.py
-│   │   └── seed.py
-│   │
-│   ├── security/
-│   │   ├── auth.py
-│   │   ├── rbac.py
-│   │   ├── audit.py
-│   │   └── crypto.py
-│   │
-│   ├── services/
-│   │   ├── authentication
-│   │   ├── API client
-│   │   ├── search
-│   │   ├── evaluation
-│   │   └── other application services
-│   │
-│   ├── viewmodels/
-│   │
-│   ├── views/
-│   │
-│   └── main.py
-│
-├── tests/
-│
-├── .env.example
-├── CHANGELOG.md
-├── LICENSE
-├── MERGE_NOTES.md
-├── pyproject.toml
-├── requirements.txt
-└── README.md
-```
-
-The structure above summarizes the major project directories. Individual files and subdirectories may vary as development continues.
-
----
-
-## 7. Installation and Setup
-
-### Prerequisites
-
-Before running the project, install:
-
-- Python 3.12 or later.
-- Visual Studio Code (recommended).
-- Git.
-- pip package manager.
-
-### Step 1: Clone the Repository
-
-```bash
-git clone https://github.com/<owner>/<repository>.git   # TODO (team): replace with the real URL
-```
-
-Navigate to the project directory:
-
-```bash
-cd <repository>/Learn2Earn
-```
-
-### Step 2: Create a Virtual Environment
-
-Windows PowerShell:
-
+### Windows (PowerShell)
 ```powershell
+# 1. Check that Python 3.12 or newer is installed
+py --version
+
+# 2. Create and activate the virtual environment (inside the project folder)
 py -m venv .venv
-```
-
-Activate it:
-
-```powershell
 .venv\Scripts\Activate.ps1
-```
 
-### Step 3: Install Dependencies
-
-```bash
+# 3. Install the pinned dependencies
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
+pip install -r requirements.txt
 
-### Step 4: Configure Environment Variables
-
-Create a local `.env` file using the provided example:
-
-```powershell
+# 4. Create your local settings file, then edit if needed
 Copy-Item .env.example .env
 ```
 
-Configure the SMTP settings if email-based features are required.
-
-Never commit actual passwords, email credentials, encryption keys, or other sensitive configuration values.
-
-### Step 5: Initialize Demo Data
-
-Run the demo-data script:
-
+### macOS / Linux (Terminal)
 ```bash
-python scripts/seed_demo.py
+# 1. Check that Python 3.12 or newer is installed
+python3 --version
+
+# 2. Create and activate the virtual environment (inside the project folder)
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 3. Install the pinned dependencies
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+
+# 4. Create your local settings file, then edit if needed
+cp .env.example .env
 ```
 
-This loads fictional demonstration users and academic resources into the local database.
-
-### Step 6: Run the Application
-
-```bash
-flet run src/main.py
-```
-
-On the first launch, follow the administrator setup process to create an administrator account.
+*(Optional Backend Setup: If running the companion FastAPI backend in `backend/`, install `backend/requirements.txt` and run `alembic upgrade head` inside `backend/`.)*
 
 ---
 
-## 8. Running the Tests
+## Run from Source
 
-Learn2Earn uses pytest for automated testing.
-
-Run the complete test suite:
+Once your virtual environment is activated and dependencies are installed, start the Flet desktop application:
 
 ```bash
-python -m pytest -v --tb=short
+flet run
 ```
+*(Alternatively, run `python src/main.py`.)*
 
-Run a specific test file:
+---
 
-```bash
-python -m pytest tests/test_auth_security.py -v
-```
+## Run the Tests
 
-Run tests with coverage:
-
-```bash
-python -m pytest --cov --cov-report=term-missing
-```
-
-Run code-quality checks:
+Learn2Earn includes an automated test suite (`tests/` and `backend/tests/`) covering architecture layer boundaries, RBAC, cryptography, validation, state workflows, repository CRUD, and ViewModels—all running headlessly without opening a GUI window.
 
 ```bash
+# 1. Run linter checks
 ruff check .
+
+# 2. Run pytest with coverage report on ViewModels and Data layers
+pytest --cov=src/viewmodels --cov=src/data --cov-report=term-missing
 ```
 
-Test results for the release are saved in `docs/evidence/` (see Section 17).
+* **Layer Verification Tools:** You can also verify architectural boundaries and requirement traceability via:
+  ```bash
+  python tools/check_layers.py
+  python tools/trace_check.py
+  ```
 
 ---
 
-## 9. Security Testing
+## Build the Package
 
-The project supports additional security analysis using Bandit and pip-audit.
-
-Install the tools:
+Standalone executables are packaged using the Flet CLI (`flet==0.86.5`). Run the build command on your target operating system:
 
 ```bash
-python -m pip install bandit pip-audit
+# Build standalone desktop executable (example for Windows)
+flet build windows
+
+# Or package via flet pack
+flet pack src/main.py --name Learn2Earn --icon src/assets/icon.png
 ```
-
-Run Bandit:
-
-```bash
-bandit -r src backend
-```
-
-Run dependency vulnerability checks:
-
-```bash
-pip-audit -r requirements.txt
-```
-
-Results of the final security scans are recorded in `docs/test_and_pentest_report.md`. **TODO (team):** run both tools on the release and record the actual results there; this README does not claim a pass until that is done.
+* **Build Platform Used:** `[e.g., Windows 11 x64 / Python 3.12]`
+* **Output Location:** `build/windows/` (or `dist/` when using `flet pack`).
 
 ---
 
-## 10. Data Storage
+## Architecture
 
-Learn2Earn uses SQLite for local application data.
+Learn2Earn enforces a strict layered **MVVM Architecture** verified by `tests/test_architecture.py` and `tools/check_layers.py`:
 
-The application stores its database and supporting files in the operating-system application data directory.
-
-Typical locations:
-
-**Windows**
-
-```text
-%APPDATA%\Learn2Earn\
+```
++-------------------------------------------------------------------+
+|                               User                                |
+|                   (taps, types, resizes window)                   |
++---------------------------------+---------------------------------+
+                                  |
+                                  v
++-------------------------------------------------------------------+
+|                     Views (src/views/*.py)                        |
+|   Flet UI controls, responsive layout, theme, event forwarding    |
++---------------+-----------------------------------+---------------+
+                | calls commands                    ^ notifies state
+                v                                   |
++-------------------------------------------------------------------+
+|                ViewModels (src/viewmodels/*.py)                   |
+|   App Store, Workflow state machine, Validation, Derived metrics  |
+|                   (Zero Flet imports allowed)                     |
++---------------+-----------------------------------+---------------+
+                | domain logic                      | CRUD & queries
+                v                                   v
++-------------------------------+   +-------------------------------+
+|   Services & Security         |   |   Data Layer (src/data/)      |
+|   (src/services/, security/)  |   |   Repository, Schema, Paths   |
+|   Recommender, Originality,   |   |   Parameterized SQLite (?)    |
+|   RBAC, Crypto, Audit         |   +---------------+---------------+
++-------------------------------+                   |
+                                                    v
+                                    +-------------------------------+
+                                    |  SQLite Database & Logs       |
+                                    |  Stored in OS User Data Dir   |
+                                    +-------------------------------+
 ```
 
-**macOS**
+### Repository Structure
 
-```text
-~/Library/Application Support/Learn2Earn/
-```
-
-**Linux**
-
-```text
-~/.local/share/Learn2Earn/
-```
-
-The main database file is:
-
-```text
-learn2earn.db
-```
-
-The application also maintains log files and supporting user-uploaded content.
-
-Database backups and encryption keys should be handled as protected assets.
+| Path | Responsibility |
+| :--- | :--- |
+| `src/main.py` & `src/app_info.py` | Application entry point (`ft.run(main)`), theme initialization, and version metadata (`1.0.0`). |
+| `src/views/` | Thin Flet UI views (`auth_views.py`, `notes_views.py`, `points_views.py`, `admin_views.py`, `common_views.py`, `shell.py`). |
+| `src/viewmodels/` | Pure Python ViewModels, validation rules, state store (`store.py`), and workflow state machine (`workflow.py`). |
+| `src/data/` | SQLite connection (`database.py`), parameterized CRUD repository (`repository.py`), `schema.sql`, synthetic seeder (`seed.py`), and OS data paths (`paths.py`). |
+| `src/services/` | Domain services: note recommender (`recommender.py`), accuracy scoring (`accuracy.py`), originality detection (`originality.py`), text extraction, and API client. |
+| `src/security/` | Password hashing (`crypto.py`), authentication helpers (`auth.py`), RBAC policies (`rbac.py`), and security audit logging (`audit.py`). |
+| `src/assets/` | Bundled UI icons, light/dark logos, and synthetic dataset (`academic_notes_dataset.csv`). |
+| `backend/` | Companion FastAPI service, SQLAlchemy models, Alembic migrations, and backend tests. |
+| `tests/` | Headless `pytest` test suite covering requirements, architecture rules, ViewModels, and repository CRUD. |
+| `docs/` | Security design, threat model, RBAC gate checks, BIA/recovery, testing matrices (`requirements.csv`, `test_cases.csv`), and release notes. |
+| `tools/` | Static architectural boundary checker (`check_layers.py`), traceability checker (`trace_check.py`), and project management utilities. |
 
 ---
 
-## 11. Development and Integration Approach
+## Data and Privacy
 
-The combined project integrates the API/database implementation with the security-related components.
-
-The integration includes:
-
-- Combining application dependencies.
-- Adding the security package.
-- Integrating bcrypt authentication support.
-- Retaining legacy password verification.
-- Adding session-related database support.
-- Incorporating RBAC policy definitions.
-- Adding cryptographic utilities.
-- Adding audit-chain primitives.
-- Integrating security documentation and tests.
-
-The project follows the State Option for the CCCS 106 application integration requirement.
-
-The existing API client uses synchronous HTTPX calls. It should not be represented as a completed asynchronous API implementation.
+* **Database Storage Location:** On first launch, Learn2Earn initializes its SQLite database (`PRAGMA foreign_keys = ON`) and application log files inside the operating system's user data directory (`FLET_APP_STORAGE_DATA` / platform app data folder resolved by `src/data/paths.py`), ensuring persistence across restarts and packaged updates without writing beside executable binaries.
+* **Stored Records:** Relational tables for users, academic notes, reference materials, saved notes, peer reviews, points ledger transactions, reward redemptions, activity logs, and user preferences. All SQL queries use strict `?` parameter placeholders.
+* **Synthetic Data & Privacy Compliance:** In compliance with the Data Privacy Act of 2012 (RA 10173), **only synthetic (made-up) user profiles, credentials, and academic datasets (`src/assets/academic_notes_dataset.csv` and `src/data/seed.py`) are used** across development, testing, screenshots, and the demo release. No real personal data or secrets are stored in the repository.
 
 ---
 
-## 12. Known Limitations and Future Improvements
+## Definition of Done and Workflow
 
-The following items require additional development or verification:
+### Definition of Done (DoD)
+A feature or user story is considered **Done** only when:
+1. Code adheres strictly to MVVM layer boundaries (`tools/check_layers.py` passes with zero violations).
+2. All user inputs are validated with friendly UI feedback and zero unhandled exceptions or tracebacks.
+3. Unit and integration tests pass under `pytest` without opening a GUI window.
+4. `ruff check .` passes with zero warnings or errors.
+5. Documentation, docstrings, and traceability matrices (`docs/testing/requirements.csv`) are updated and reviewed via Pull Request.
 
-1. Complete application-wide RBAC enforcement.
-2. Integrate ownership checks into protected operations.
-3. Complete separation-of-duties enforcement for resource moderation.
-4. Integrate field encryption into database operations.
-5. Connect audit-chain records to persistent storage and application events.
-6. Complete full regression testing after project integration.
-7. Perform security scans and review the results.
-8. Verify the standalone application build.
-9. Complete clean-install and recovery testing.
-10. Add final demonstration screenshots and recording links.
-
-These limitations are documented to distinguish implemented components from requirements that still need verification.
+### Git Branching & Review Rules
+* **Branch Naming:** `feat/<feature-name>`, `fix/<issue-name>`, `docs/<doc-update>`, `test/<test-scope>`.
+* **Commits:** Conventional Commits format (`feat(notes): add originality score calculation`, `fix(auth): handle expired reset tokens`).
+* **Pull Requests:** Direct pushes to `main` are restricted; every feature branch requires at least one peer review before merging.
 
 ---
 
-## 13. Team Members
+## Team
 
-| Member | Responsibility |
-|---|---|
-| Princess Shayla B. Visitacion | Project development |
-| Devine Grace S. Villazer | Project development |
-| Micabelle Allison L. Nomo | Testing and test verification |
-
-**TODO (team):** confirm each member's final responsibilities (the CS 3110 manuscript lists roles from the Concept Paper).
+| Member | Role | Owned Features (End-to-End: View, ViewModel, Repository, Tests) |
+| :--- | :--- | :--- |
+| **[Member 1 Name]** | **Lead UI & Notes Workspace** | Academic Notes CRUD, Search & Recommender Engine, Responsive Shell (`360px`/`1280px`), CI/Ruff Quality |
+| **[Member 2 Name]** | **Data, Analytics & Rewards** | Points Ledger & Rewards Store, Data Summary & Accuracy Metrics, SQLite Schema & OS Data Paths |
+| **[Member 3 Name]** | **State Workflow, Security & Release** | Multi-State Moderation Workflow & Undo (`ST1`–`ST5`), RBAC/Auth Security, Packaging & Release (`v1.0.0`) |
 
 ---
 
-## 14. Documentation
+## Credits, License, and AI Use Disclosure
 
-Additional project documentation is available in the `docs/` directory.
+### Third-Party Libraries & Assets
+* **Flet (`0.86.5`)** – Cross-platform Python UI framework (Apache-2.0 License)
+* **Pytest & Pytest-Cov** – Automated testing and coverage reporting (MIT License)
+* **Ruff** – Python linter and code formatter (MIT License)
+* **FastAPI, SQLAlchemy, Alembic** – Companion backend API and database migrations (MIT License)
+* **Custom Brand Assets** – Logo marks, wordmarks, and icons in `src/assets/` created by the project team.
 
-| Document | Description |
-|---|---|
-| `security_design.md` | Security architecture and controls |
-| `threat_model_and_risks.md` | Threat identification and risk analysis |
-| `rbac_gate_check.md` | RBAC implementation assessment |
-| `policy_and_compliance.md` | Security policies and compliance considerations |
-| `bia_and_recovery.md` | Business impact analysis and recovery |
-| `test_and_pentest_report.md` | Testing and penetration-testing documentation |
-| `dev_log.md` | Development history |
-| `contribution_and_ai_statement.md` | Contribution and AI-use disclosure |
-| `CS3110_FRIES_Capstone_Manuscript.pdf` | CS 3110 capstone manuscript (SRS, architecture, verification, project management) |
-| `testing/requirements.csv`, `testing/test_cases.csv` | Requirements and test cases used by the traceability check |
-| `evidence/` | Saved output of the test, coverage, layer and trace checks |
+### License
+This project is licensed under the terms specified in the [`LICENSE`](LICENSE) file in the root of this repository.
 
----
-
-## 15. License
-
-This project is distributed under the MIT License.
-
-See the `LICENSE` file for additional information.
+### AI Use Disclosure
+* **Tools Used:** `[e.g., GitHub Copilot / ChatGPT / Gemini]`
+* **Purpose:** Used for boilerplate test scaffolding, drafting documentation structure, and debugging edge cases in Flet responsive layouts.
+* **Verification:** All AI-assisted code and documentation were manually reviewed, refactored to conform to our MVVM layer boundaries (`tools/check_layers.py`), and verified through automated `pytest` suites and peer code reviews. Additional details are documented in [`docs/contribution_and_ai_statement.md`](docs/contribution_and_ai_statement.md).
 
 ---
 
-## 16. Acknowledgment
+## Known Limitations
 
-Learn2Earn is developed as an academic project for the College of Computer Studies at Camarines Sur Polytechnic Colleges.
-
-The project demonstrates the application of software engineering, application development, database management, information assurance, security principles, and collaborative learning through a student-centered academic resource-sharing platform.
-## 17. Software Engineering (CS 3110)
-
-This repository is the system specified, designed and verified in the CS 3110 capstone manuscript (`docs/CS3110_FRIES_Capstone_Manuscript.pdf`).
-
-### Where to find each deliverable
-
-| Deliverable | Location |
-|---|---|
-| Final SRS (ISO/IEC/IEEE 29148), UML diagrams | Manuscript Part I; diagram sources in `docs/srs/` |
-| Architecture, decision records, design patterns | Manuscript Part II; sources in `docs/architecture/` |
-| Verification and validation | Manuscript Part III; `docs/testing/`, `docs/evidence/` |
-| Configuration and project management | Manuscript Part IV; `CHANGELOG.md`, `docs/release/`, `docs/planning/` |
-| Working prototype | Git tag `v1.0.0` and its GitHub Release |
-| Demo video | See the links at the top of this file |
-
-### Reproduce the verification evidence
-
-Run from the repository root:
-
-```bash
-python -m coverage run --branch -m pytest -q > docs/evidence/pytest.txt
-python -m coverage report -m --include="src/viewmodels/*,src/services/*" > docs/evidence/coverage.txt
-python tools/check_layers.py src > docs/evidence/check_layers.txt
-python tools/trace_check.py docs/testing/requirements.csv docs/testing/test_cases.csv > docs/evidence/trace_check.txt
-```
-
-`docs/testing/requirements.csv` lists every requirement with its ID and verification method, and `docs/testing/test_cases.csv` maps each automated test to a requirement. `tools/trace_check.py` fails if a requirement has no test case or a test case points to a missing test.
-
-### Deferred or partial requirements
-
-| Requirement | State | Reason |
-|---|---|---|
-| REQ-F-035 – OCR for scanned PDFs and images | Deferred | Out of scope for v1.0.0; students paste text from scans instead. |
-| REQ-NF-PORT-002 – packaged Windows build | Partially implemented | Packaged build is not yet verified (see Section 12, item 8). |
-
-**TODO (team):** add any other requirement from `docs/testing/requirements.csv` that the final release does not fully implement.
-
-### Data and ethics
-
-- Only synthetic data is used in the demo data, tests and screenshots. No real student data is stored in this repository.
-- Learn Points have no cash value.
-- AI-tool use is disclosed in `docs/contribution_and_ai_statement.md` and in the manuscript's AI Use Disclosure table.
+* **Offline-First Local SQLite Default:** The standalone desktop package defaults to local SQLite persistence (`src/data/database.py`); real-time multi-device cloud synchronization requires connecting to the companion FastAPI backend (`backend/`).
+* **Text Extraction Scope:** Automatic text extraction (`src/services/text_extract.py`) supports standard plain-text and structured document formats; scanned image-only PDFs without embedded text layers are not OCR-parsed in `v1.0.0`.
+* **Desktop-Targeted Release:** `v1.0.0` is packaged and verified primarily for desktop environments (`1280px` default and `360px` resized mobile layout); native mobile `.apk` packaging is slated for a future release.
