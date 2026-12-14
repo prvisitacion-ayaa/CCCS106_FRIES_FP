@@ -17,7 +17,7 @@ Built following strict **MVVM (Model-View-ViewModel)** separation, role-based ac
 
 ## Demo and Code Walkthrough Video
 
-* **Unlisted YouTube Link:** `[INSERT UNLISTED YOUTUBE VIDEO LINK HERE]` *(CCCS 106 Final Project - Learn2Earn - [Team Name])*
+* **Unlisted YouTube Link:** `https://youtu.be/b4Nww4k8B3E?si=G3YYedpWKdLfxoku` 
 
 ---
 
