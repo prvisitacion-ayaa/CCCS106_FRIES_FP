@@ -1,4 +1,4 @@
-
+# Learn2Earn FastAPI backend runtime
 fastapi==0.144.0
 uvicorn[standard]>=0.30,<1.0
 SQLAlchemy>=2.0,<3.0
@@ -10,6 +10,6 @@ python-multipart>=0.0.20
 pypdf>=7.2.0,<8.0
 httpx>=0.27,<1.0
 PyJWT>=2.10,<3.0
-pytest>=8,<10
 email-validator>=2.0,<3.0
 boto3>=1.35,<2.0
+pytest>=8,<10

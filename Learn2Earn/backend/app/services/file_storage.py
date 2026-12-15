@@ -18,7 +18,7 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 
-MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
+MAX_ATTACHMENT_BYTES = settings.max_upload_mb * 1024 * 1024
 MAX_CHARS = 200_000
 MAX_PDF_PAGES = 300
 MAX_XML_BYTES = 50 * 1024 * 1024
@@ -163,20 +163,40 @@ def extract_text(path: str | Path) -> str:
 
 
 def _validate_signature(path: Path, extension: str) -> None:
-    """Validate the file signature against its extension."""
+    """Validate file magic bytes and the internal structure of Office archives."""
     expected = ALLOWED_SIGNATURES[extension]
 
-    if expected is None:
-        return
+    if expected is not None:
+        with path.open("rb") as file:
+            actual = file.read(len(expected))
+        if actual != expected:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The file contents do not match its extension.",
+            )
 
-    with path.open("rb") as file:
-        actual = file.read(len(expected))
-
-    if actual != expected:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The file contents do not match its extension.",
+    if extension in {".docx", ".pptx"}:
+        required_part = (
+            "word/document.xml" if extension == ".docx"
+            else "ppt/presentation.xml"
         )
+        try:
+            with zipfile.ZipFile(path) as archive:
+                infos = archive.infolist()
+                if required_part not in archive.namelist():
+                    raise ValueError("Required Office document part is missing.")
+                # Reject suspicious compression ratios and oversized expanded archives.
+                expanded = sum(item.file_size for item in infos)
+                compressed = max(sum(item.compress_size for item in infos), 1)
+                if expanded > MAX_XML_BYTES * 4 or expanded / compressed > 200:
+                    raise ValueError("Office archive expansion limit exceeded.")
+                if any(item.flag_bits & 0x1 for item in infos):
+                    raise ValueError("Encrypted Office archives are not supported.")
+        except (OSError, zipfile.BadZipFile, ValueError):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The uploaded Office document is invalid or unsupported.",
+            ) from None
 
 
 async def store_upload(upload: UploadFile) -> dict[str, str]:

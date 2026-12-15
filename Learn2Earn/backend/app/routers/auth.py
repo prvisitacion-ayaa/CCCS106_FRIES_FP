@@ -3,18 +3,21 @@
 
 import secrets
 import time
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.core.passwords import hash_password, verify_password
-from app.core.security import create_access_token
+from app.core.security import create_access_token, decode_access_token
 from app.dependencies import get_current_user, get_db
 from app.models.password_reset import PasswordReset
 from app.models.pending_registration import PendingRegistration
 from app.models.user import User
+from app.models.revoked_token import RevokedToken
 from app.schemas import (
     LoginRequest,
     RegistrationRequest,
@@ -28,6 +31,7 @@ from app.schemas import (
 from app.services.mailer import mailer
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+bearer_scheme = HTTPBearer(auto_error=False)
 
 OTP_MINUTES = 10
 RESEND_SECONDS = 60
@@ -569,3 +573,23 @@ def get_my_account(
 ) -> User:
     """Return the authenticated user's account information."""
     return current_user
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Revoke the current bearer token until its original expiry."""
+    if credentials is None:
+        return
+    payload = decode_access_token(credentials.credentials)
+    if payload is None:
+        return
+    expires_at = datetime.fromtimestamp(int(payload["exp"]), tz=timezone.utc)
+    token_id = payload["jti"]
+    existing = db.get(RevokedToken, token_id)
+    if existing is None:
+        db.add(RevokedToken(token_id=token_id, expires_at=expires_at))
+        db.commit()
