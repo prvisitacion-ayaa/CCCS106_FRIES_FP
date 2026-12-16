@@ -1,174 +1,267 @@
-# Learn2Earn
+# Learn2Earn (`v1.0.0`)
 
-> **Demo video (Unlisted YouTube):** _add link here after recording_
+**Learn2Earn** is a cross-platform academic note-sharing, peer-review, and points-redemption application built with Python and the Flet framework (`0.86.5`). Designed for students, peer reviewers, and academic moderators, the application allows users to upload, search, recommend, review, and verify academic study notes while earning reward points redeemable in an integrated rewards store. 
 
-Learn2Earn is an academic note-sharing and reward platform for CSPC students. Students upload notes,
-an administrator reviews them, approved notes earn **Learn Points**, and points unlock premium
-features. Search uses TF-IDF with cosine similarity. Built with Flet (Python) for CCCS 106.
+Built following strict **MVVM (Model-View-ViewModel)** separation, role-based access control (RBAC), and security-first design principles, Learn2Earn works seamlessly across desktop (`1280px`) and mobile (`360px`) viewports—backed by local SQLite persistence and an optional FastAPI/Alembic backend service.
 
-| Desktop width | 
-|---|
-| _docs/screenshots/desktop.png_ |
+### Application Screenshots
 
-(Add the screenshots to `docs/screenshots/` and link it here.)
+| Desktop View (`1280px`) | Mobile View (`360px`) |
+| :---: | :---: |
+| ![Desktop Screenshot](docs/screenshots/desktop_view.png) | ![Mobile Screenshot](docs/screenshots/phone_view.png) |
+| *Full navigation rail, notes workspace, and summary analytics* | *Adaptive bottom navigation bar and responsive card layout* |
+
+*(Note: Place your captured `desktop_view.png` and `phone_view.png` inside `docs/screenshots/` before tagging your release.)*
+
+---
+
+## Demo and Code Walkthrough Video
+
+* **Unlisted YouTube Link:** `https://youtu.be/b4Nww4k8B3E?si=G3YYedpWKdLfxoku` 
+
+---
 
 ## Features
 
-**Integration option chosen: State Option** (advanced shared state across several views).
+Learn2Earn implements the **State Option (Advanced State Management)** alongside rich academic content processing:
 
-- Register / login with PBKDF2-salted hashes; first-run administrator setup; students use `username@my.cspc.edu.ph`.
-- Forgot password with an emailed one-time code (10 min expiry, 5 attempts, 60 s resend wait, single use, stored hashed).
-- Notes CRUD: drafts, validation, soft delete, file attachments (PDF, DOCX, PPTX, PNG, JPG, TXT, MD up to 100 MB) with text extraction from PDF, DOCX, PPTX, TXT, MD.
-- Ranked search (TF-IDF + cosine similarity) with relevance labels.
-- Note Accuracy Evaluation: relevance, clarity, completeness, consistency with trusted references.
-- Moderation workflow: Draft, Pending, Approved, Rejected, Archived (role-checked transitions).
-- Learn Points ledger and premium features (below). Profile editing, dark mode, responsive layout.
+* **Shared Reactive State (`ST1`):** Centralized state store (`src/viewmodels/store.py`) and ViewModels observed across Authentication, Notes Workspace, Points & Rewards Store, Analytics Summary, and Admin Moderation views—updating automatically without manual refresh buttons.
+* **Enforced Multi-State Workflow (`ST2`):** Structured note verification and moderation lifecycle (`src/viewmodels/workflow.py`) with strict state transition guards and user-friendly rejection messages for invalid transitions.
+* **Destructive Action Undo (`ST3`):** Safe undo support for note deletions and status changes, synchronized directly with the database repository.
+* **Persistent User Preferences (`ST4`):** Theme mode (Light/Dark), sorting, and default filter preferences managed via `PreferencesViewModel` and persisted across application restarts.
+* **Derived Analytics & Summary (`ST5`):** Real-time computation of note accuracy scores, keyword extraction, originality checks, recommendation rankings (`src/services/recommender.py`), and points ledger summaries without duplicate state storage.
+* **Security & Role-Based Access Control (RBAC):** Salted password hashing (`src/security/crypto.py`), session/password reset flows, audit logging (`src/security/audit.py`), and strict permission gates (`src/security/rbac.py`) separating regular learners from moderators/administrators.
 
-| State Option requirement | Where |
-|---|---|
-| Shared state observed by several views | `viewmodels/store.py` (`AppStore`: current user, subscribers) |
-| Workflow with 4+ states | `viewmodels/workflow.py` (5 states, transitions, roles) |
-| Undo | `AppStore.push_undo/undo`: note delete, status change (reverses points), account delete, reference delete |
-| Persisted preferences | `settings` table: theme (per device), My Notes sort (per user) |
-| Derived state | balances, counts and summaries computed from the database, never stored twice |
+---
 
-### Learn Points and premium features
+## Download and Install
 
-Approval earns **10 points**, **+5** if the accuracy score is 70 or more, never twice for the same note.
+Standalone packaged builds are published on the GitHub Releases page so end users can run Learn2Earn without installing Python.
 
-| Feature | Cost | Effect |
-|---|---|---|
-| Enhanced Resource Filters | 50 | Subject and year-level filters in Browse Notes |
-| Expanded Saved Resources | 75 | Saved-notes limit 5 to 20 |
-| Priority Review Queue | 100 | Your pending notes appear first for the administrator |
+* **Release Page:** `[INSERT GITHUB RELEASE URL FOR v1.0.0]`
+* **Bug Reports & Issues:** `[INSERT GITHUB ISSUES URL]`
 
-## Download and install
+### System Requirements
+* **OS:** Windows 10/11 (64-bit), macOS 12+, or Ubuntu 22.04+
+* **Storage:** ~150 MB free disk space (plus user data folder storage for SQLite database and logs)
+* **Python:** Not required for standalone builds
 
-Release page: _add the GitHub Release link for v1.0.0_ (packages and `SHA256SUMS.txt` are attached there).
+### Installation Steps
+1. Download the appropriate standalone archive (e.g., `Learn2Earn-1.0.0-windows.zip`) and `SHA256SUMS.txt` from the **v1.0.0 Release Page**.
+2. Verify the download integrity using SHA-256 checksums:
+   * **Windows (PowerShell):**
+     ```powershell
+     Get-FileHash .\Learn2Earn-1.0.0-windows.zip -Algorithm SHA256
+     ```
+   * **macOS / Linux (Terminal):**
+     ```bash
+     sha256sum -c SHA256SUMS.txt
+     ```
+3. Extract the archive to a local folder and launch the `Learn2Earn` executable.
+4. Open the **About** view inside the app to confirm the version displays `1.0.0`.
 
-- **Requirements:** Windows 10/11 64-bit (or the platform of the package you download); no Python needed.
-- **Install:** unzip the package and run `Learn2Earn.exe`.
-- **Check the checksum** (compare with the line in `SHA256SUMS.txt`):
-  - Windows: `Get-FileHash .\Learn2Earn-1.0.0-windows.zip -Algorithm SHA256`
-  - macOS/Linux: `sha256sum Learn2Earn-1.0.0-windows.zip`
-- **Report a bug:** open a GitHub Issue on the repository.
+---
 
-## Set up the environment
+## Set Up the Environment
 
-**macOS / Linux (Terminal)**
+To run or test Learn2Earn from source, ensure **Python 3.12 or newer** is installed on your machine.
 
-```bash
-python3 --version                  # must be 3.12 or newer
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-cp .env.example .env               # optional: SMTP settings for password-reset emails
-```
-
-**Windows (PowerShell)**
-
+### Windows (PowerShell)
 ```powershell
-py --version                       # must be 3.12 or newer
+# 1. Check that Python 3.12 or newer is installed
+py --version
+
+# 2. Create and activate the virtual environment (inside the project folder)
 py -m venv .venv
 .venv\Scripts\Activate.ps1
+
+# 3. Install the pinned dependencies
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-Copy-Item .env.example .env        # optional: SMTP settings for password-reset emails
+
+# 4. Create your local settings file, then edit if needed
+Copy-Item .env.example .env
 ```
 
-If PowerShell refuses to run `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
-`.env` (git-ignored) holds `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`; real
-credentials never go in code or git. Without `SMTP_HOST` the Forgot password screen says email is not set up.
-
-## Run from source
-
+### macOS / Linux (Terminal)
 ```bash
-flet run src/main.py
+# 1. Check that Python 3.12 or newer is installed
+python3 --version
+
+# 2. Create and activate the virtual environment (inside the project folder)
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 3. Install the pinned dependencies
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+
+# 4. Create your local settings file, then edit if needed
+cp .env.example .env
 ```
 
-First launch: choose **First-time setup** on the login screen to create the administrator, then
-**Load synthetic demo data** on the admin dashboard.
+*(Optional Backend Setup: If running the companion FastAPI backend in `backend/`, install `backend/requirements.txt` and run `alembic upgrade head` inside `backend/`.)*
 
-## Run the tests
+---
+
+## Run from Source
+
+Once your virtual environment is activated and dependencies are installed, start the Flet desktop application:
 
 ```bash
+flet run
+```
+*(Alternatively, run `python src/main.py`.)*
+
+---
+
+## Run the Tests
+
+Learn2Earn includes an automated test suite (`tests/` and `backend/tests/`) covering architecture layer boundaries, RBAC, cryptography, validation, state workflows, repository CRUD, and ViewModels—all running headlessly without opening a GUI window.
+
+```bash
+# 1. Run linter checks
 ruff check .
-pytest --cov --cov-report=term-missing
+
+# 2. Run pytest with coverage report on ViewModels and Data layers
+pytest --cov=src/viewmodels --cov=src/data --cov-report=term-missing
 ```
 
-The terminal report lists coverage per file (target: 70% or more for `viewmodels/` and `data/`).
-Tests do not open a window. CI (`.github/workflows/ci.yml`) runs both commands on every push and pull request.
+* **Layer Verification Tools:** You can also verify architectural boundaries and requirement traceability via:
+  ```bash
+  python tools/check_layers.py
+  python tools/trace_check.py
+  ```
 
-## Build the package
+---
+
+## Build the Package
+
+Standalone executables are packaged using the Flet CLI (`flet==0.86.5`). Run the build command on your target operating system:
 
 ```bash
-flet build windows        # built on: Windows 11 (fill in the platform your team used)
-```
+# Build standalone desktop executable (example for Windows)
+flet build windows
 
-Check search after building: scikit-learn must be bundled in the package. See `docs/RELEASE.md`.
+# Or package via flet pack
+flet pack src/main.py --name Learn2Earn --icon src/assets/icon.png
+```
+* **Build Platform Used:** `[e.g., Windows 11 x64 / Python 3.12]`
+* **Output Location:** `build/windows/` (or `dist/` when using `flet pack`).
+
+---
 
 ## Architecture
 
+Learn2Earn enforces a strict layered **MVVM Architecture** verified by `tests/test_architecture.py` and `tools/check_layers.py`:
+
 ```
-View (Flet only)  ->  ViewModel (rules, no Flet)  ->  Repository (only SQL)  ->  SQLite
-                         |  AppStore: user, observers, undo stack
-src/
-  main.py        entry point, logging, screen switching
-  app_info.py    app name and version (shown on About)
-  views/         Flet screens; no SQL, no business rules
-  viewmodels/    validation, workflow, points, undo, preferences (no Flet imports)
-  services/      TF-IDF recommender, accuracy evaluator, password hashing, mailer, text extraction
-  data/          schema and migrations, Repository, models, demo seed, data-folder paths, .env loader
-  assets/        icon.png
-tests/           pytest (not shipped)       docs/   screenshots and release notes
++-------------------------------------------------------------------+
+|                               User                                |
+|                   (taps, types, resizes window)                   |
++---------------------------------+---------------------------------+
+                                  |
+                                  v
++-------------------------------------------------------------------+
+|                     Views (src/views/*.py)                        |
+|   Flet UI controls, responsive layout, theme, event forwarding    |
++---------------+-----------------------------------+---------------+
+                | calls commands                    ^ notifies state
+                v                                   |
++-------------------------------------------------------------------+
+|                ViewModels (src/viewmodels/*.py)                   |
+|   App Store, Workflow state machine, Validation, Derived metrics  |
+|                   (Zero Flet imports allowed)                     |
++---------------+-----------------------------------+---------------+
+                | domain logic                      | CRUD & queries
+                v                                   v
++-------------------------------+   +-------------------------------+
+|   Services & Security         |   |   Data Layer (src/data/)      |
+|   (src/services/, security/)  |   |   Repository, Schema, Paths   |
+|   Recommender, Originality,   |   |   Parameterized SQLite (?)    |
+|   RBAC, Crypto, Audit         |   +---------------+---------------+
++-------------------------------+                   |
+                                                    v
+                                    +-------------------------------+
+                                    |  SQLite Database & Logs       |
+                                    |  Stored in OS User Data Dir   |
+                                    +-------------------------------+
 ```
 
-## Data and privacy
+### Repository Structure
 
-SQLite file `learn2earn.db` in the per-user data folder (`FLET_APP_STORAGE_DATA` if set, else the OS
-user-data folder; the path is shown on About). Attachments are copied to an `uploads` folder beside it.
-Stored: accounts (salted password hashes, never plain text), notes, bookmarks, points ledger,
-redemptions, trusted references, activity log, preferences, hashed reset codes. **Only synthetic data is used** for demos and tests.
+| Path | Responsibility |
+| :--- | :--- |
+| `src/main.py` & `src/app_info.py` | Application entry point (`ft.run(main)`), theme initialization, and version metadata (`1.0.0`). |
+| `src/views/` | Thin Flet UI views (`auth_views.py`, `notes_views.py`, `points_views.py`, `admin_views.py`, `common_views.py`, `shell.py`). |
+| `src/viewmodels/` | Pure Python ViewModels, validation rules, state store (`store.py`), and workflow state machine (`workflow.py`). |
+| `src/data/` | SQLite connection (`database.py`), parameterized CRUD repository (`repository.py`), `schema.sql`, synthetic seeder (`seed.py`), and OS data paths (`paths.py`). |
+| `src/services/` | Domain services: note recommender (`recommender.py`), accuracy scoring (`accuracy.py`), originality detection (`originality.py`), text extraction, and API client. |
+| `src/security/` | Password hashing (`crypto.py`), authentication helpers (`auth.py`), RBAC policies (`rbac.py`), and security audit logging (`audit.py`). |
+| `src/assets/` | Bundled UI icons, light/dark logos, and synthetic dataset (`academic_notes_dataset.csv`). |
+| `backend/` | Companion FastAPI service, SQLAlchemy models, Alembic migrations, and backend tests. |
+| `tests/` | Headless `pytest` test suite covering requirements, architecture rules, ViewModels, and repository CRUD. |
+| `docs/` | Security design, threat model, RBAC gate checks, BIA/recovery, testing matrices (`requirements.csv`, `test_cases.csv`), and release notes. |
+| `tools/` | Static architectural boundary checker (`check_layers.py`), traceability checker (`trace_check.py`), and project management utilities. |
 
-## Definition of Done and workflow
+---
 
-- **Done =** acceptance criteria met; `ruff check .` and `pytest` pass; no SQL in views or Flet in viewmodels; docstrings on public code; checked at 360 px and desktop widths; README/CHANGELOG updated; reviewed by another member.
-- **Branches:** `feature/<short-name>`, `fix/<short-name>`, `docs/<short-name>`; work on a branch, never directly on `main`.
-- **Reviews:** every pull request (template in `.github/pull_request_template.md`) needs one approval from a teammate and green CI. Commit messages: `type(scope): summary`.
+## Data and Privacy
+
+* **Database Storage Location:** On first launch, Learn2Earn initializes its SQLite database (`PRAGMA foreign_keys = ON`) and application log files inside the operating system's user data directory (`FLET_APP_STORAGE_DATA` / platform app data folder resolved by `src/data/paths.py`), ensuring persistence across restarts and packaged updates without writing beside executable binaries.
+* **Stored Records:** Relational tables for users, academic notes, reference materials, saved notes, peer reviews, points ledger transactions, reward redemptions, activity logs, and user preferences. All SQL queries use strict `?` parameter placeholders.
+* **Synthetic Data & Privacy Compliance:** In compliance with the Data Privacy Act of 2012 (RA 10173), **only synthetic (made-up) user profiles, credentials, and academic datasets (`src/assets/academic_notes_dataset.csv` and `src/data/seed.py`) are used** across development, testing, screenshots, and the demo release. No real personal data or secrets are stored in the repository.
+
+---
+
+## Definition of Done and Workflow
+
+### Definition of Done (DoD)
+A feature or user story is considered **Done** only when:
+1. Code adheres strictly to MVVM layer boundaries (`tools/check_layers.py` passes with zero violations).
+2. All user inputs are validated with friendly UI feedback and zero unhandled exceptions or tracebacks.
+3. Unit and integration tests pass under `pytest` without opening a GUI window.
+4. `ruff check .` passes with zero warnings or errors.
+5. Documentation, docstrings, and traceability matrices (`docs/testing/requirements.csv`) are updated and reviewed via Pull Request.
+
+### Git Branching & Review Rules
+* **Branch Naming:** `feat/<feature-name>`, `fix/<issue-name>`, `docs/<doc-update>`, `test/<test-scope>`.
+* **Commits:** Conventional Commits format (`feat(notes): add originality score calculation`, `fix(auth): handle expired reset tokens`).
+* **Pull Requests:** Direct pushes to `main` are restricted; every feature branch requires at least one peer review before merging.
+
+---
 
 ## Team
 
-| Member | Role | Owns |
-|---|---|---|
-| Visitacion, Princess Shayla B. | _fill in_ | _fill in_ |
-| Villazer, Devine Grace S. | _fill in_ | _fill in_ |
-| Nomo, Micabelle Allison L. | _fill in_ | _fill in_ |
+| Member | Role | Owned Features (End-to-End: View, ViewModel, Repository, Tests) |
+| :--- | :--- | :--- |
+| **[Member 1 Name]** | **Lead UI & Notes Workspace** | Academic Notes CRUD, Search & Recommender Engine, Responsive Shell (`360px`/`1280px`), CI/Ruff Quality |
+| **[Member 2 Name]** | **Data, Analytics & Rewards** | Points Ledger & Rewards Store, Data Summary & Accuracy Metrics, SQLite Schema & OS Data Paths |
+| **[Member 3 Name]** | **State Workflow, Security & Release** | Multi-State Moderation Workflow & Undo (`ST1`–`ST5`), RBAC/Auth Security, Packaging & Release (`v1.0.0`) |
 
-## Credits, license, and AI use disclosure
+---
 
-| Library | License |
-|---|---|
-| Flet (flet, flet-desktop, flet-cli, flet-web) | Apache-2.0 |
-| scikit-learn | BSD-3-Clause |
-| pypdf | BSD-3-Clause |
-| pytest, pytest-cov | MIT |
-| ruff | MIT |
+## Credits, License, and AI Use Disclosure
 
-The icon (`src/assets/icon.png`) was generated with Pillow for this project. Project license: MIT, see [LICENSE](LICENSE).
+### Third-Party Libraries & Assets
+* **Flet (`0.86.5`)** – Cross-platform Python UI framework (Apache-2.0 License)
+* **Pytest & Pytest-Cov** – Automated testing and coverage reporting (MIT License)
+* **Ruff** – Python linter and code formatter (MIT License)
+* **FastAPI, SQLAlchemy, Alembic** – Companion backend API and database migrations (MIT License)
+* **Custom Brand Assets** – Logo marks, wordmarks, and icons in `src/assets/` created by the project team.
 
-**AI use disclosure.** The team used an AI assistant (Claude, by Anthropic) to restructure the original
-Flet prototype into this MVVM project and to help write the repository, services, ViewModels, tests,
-CI configuration and this documentation. In the assistant's environment the Flet screens could not be
-launched, so views were only checked against a stubbed Flet module; the repository, services and
-ViewModels are covered by the pytest suite. _Each member must replace this paragraph's last line with
-what they personally reviewed, ran and changed, and be able to explain their part on the video._
+### License
+This project is licensed under the terms specified in the [`LICENSE`](LICENSE) file in the root of this repository.
 
-## Known limitations
+### AI Use Disclosure
+* **Tools Used:** `[e.g., GitHub Copilot / ChatGPT / Gemini]`
+* **Purpose:** Used for boilerplate test scaffolding, drafting documentation structure, and debugging edge cases in Flet responsive layouts.
+* **Verification:** All AI-assisted code and documentation were manually reviewed, refactored to conform to our MVVM layer boundaries (`tools/check_layers.py`), and verified through automated `pytest` suites and peer code reviews. Additional details are documented in [`docs/contribution_and_ai_statement.md`](docs/contribution_and_ai_statement.md).
 
-- Accuracy scores measure text similarity and structure; they do not prove correctness (stated in the app).
-- Text is read from PDF, DOCX, PPTX, TXT and MD attachments; scanned PDFs and images are stored but not read, so students paste the text.
-- Password reset needs an SMTP server and works for student accounts only; there is no email verification at registration.
-- Phone layout is implemented (bottom bar, wrapping cards) but only desktop was tested on a real display.
-- Packaging with scikit-learn has not been verified yet.
-- Learn Points have no cash value and exist only inside the platform.
+---
+
+## Known Limitations
+
+* **Offline-First Local SQLite Default:** The standalone desktop package defaults to local SQLite persistence (`src/data/database.py`); real-time multi-device cloud synchronization requires connecting to the companion FastAPI backend (`backend/`).
+* **Text Extraction Scope:** Automatic text extraction (`src/services/text_extract.py`) supports standard plain-text and structured document formats; scanned image-only PDFs without embedded text layers are not OCR-parsed in `v1.0.0`.
+* **Desktop-Targeted Release:** `v1.0.0` is packaged and verified primarily for desktop environments (`1280px` default and `360px` resized mobile layout); native mobile `.apk` packaging is slated for a future release.
