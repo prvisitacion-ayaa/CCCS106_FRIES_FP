@@ -1,0 +1,10 @@
+﻿{
+  "project": "Learn2Earn",
+  "method": "Function Point Analysis",
+  "status": "not_assessed",
+  "reason": "The available project records do not contain verified function counts or complexity classifications. No function-point total is claimed.",
+  "components": [],
+  "total_unadjusted_function_points": null,
+  "adjustment_factor": null,
+  "adjusted_function_points": null
+}

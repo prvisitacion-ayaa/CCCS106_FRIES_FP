@@ -1,4 +1,4 @@
-# Learn2Earn
+﻿# Learn2Earn
 
 > **Demo video (Unlisted YouTube):** _add link here after recording_
 

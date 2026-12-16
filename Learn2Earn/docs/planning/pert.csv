@@ -1,0 +1,10 @@
+﻿activity,optimistic_hours,most_likely_hours,pessimistic_hours,estimated_hours,actual_hours,variance_hours,actual_basis
+Project Planning Requirements,,,,6.0,7,1.0,Recorded hours
+Database and Repository Development,,,,12.0,8,-4.0,1 working day assumed as 8 hours
+Authentication and Security,,,,12.7,16,3.3,Recorded hours
+Academic Note Management,,,,10.3,11,0.7,Recorded hours
+Admin Moderation and Rewards,,,,10.7,12,1.3,Recorded hours
+Recommendation Algorithm,,,,13.0,15,2.0,Recorded hours
+User Interface Development,,,,12.3,15,2.7,Recorded hours
+Integration and Automated Testing,,,,12.3,14,1.7,Recorded hours
+Documentation and Packaging,,,,8.0,10,2.0,Recorded hours

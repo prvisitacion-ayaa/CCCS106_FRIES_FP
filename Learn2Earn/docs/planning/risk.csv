@@ -1,0 +1,9 @@
+﻿id,risk,likelihood,impact,score,response,status
+R-01,Unauthorized access to student or administrator accounts,3,5,15,"Implement secure authentication password verification and role-based access control",Open for verification
+R-02,Database errors or inconsistencies during application operations,3,4,12,"Validate database operations maintain backups and test repository methods",Monitored
+R-03,Incorrect or irrelevant search recommendations,3,4,12,"Evaluate TF-IDF and cosine similarity results using different search queries",Monitored
+R-04,Unapproved academic resources become accessible to students,3,3,9,"Require administrator approval before resources become searchable",Open for verification
+R-05,Application crashes because of integration or dependency issues,4,4,16,"Run automated tests and verify the packaged application in a clean environment",Monitored
+R-06,Development delays caused by debugging and changing requirements,4,3,12,"Prioritize essential features track tasks and conduct regular progress reviews",Monitored
+R-07,Loss of application data during updates or rollback,2,5,10,"Back up the SQLite database before updates and maintain a recovery procedure",Monitored
+R-08,Windows packaging fails because of missing dependencies or resources,3,4,12,"Test the packaged application in a separate Windows environment",Monitored

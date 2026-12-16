@@ -1,0 +1,26 @@
+﻿File,Statement coverage,Statements,Missing statements,Branch coverage,Branches,Partial branches,Total coverage
+src\services\__init__.py,100.00%,0,0,100.00%,0,0,100.00%
+src\services\accuracy.py,97.33%,75,2,100.00%,12,0,97.70%
+src\services\api_client.py,60.16%,123,49,50.00%,38,13,57.76%
+src\services\keywords.py,100.00%,28,0,100.00%,6,0,100.00%
+src\services\mailer.py,22.22%,45,35,0.00%,8,0,18.87%
+src\services\originality.py,93.33%,75,5,83.33%,18,3,91.40%
+src\services\recommender.py,100.00%,54,0,94.44%,18,1,98.61%
+src\services\review.py,0.00%,45,45,0.00%,16,0,0.00%
+src\services\security.py,88.24%,17,2,100.00%,2,0,89.47%
+src\services\text_extract.py,96.36%,55,2,87.50%,16,2,94.37%
+src\viewmodels\__init__.py,100.00%,0,0,100.00%,0,0,100.00%
+src\viewmodels\accuracy_viewmodel.py,92.59%,27,2,83.33%,6,1,90.91%
+src\viewmodels\auth_viewmodel.py,64.62%,390,138,57.89%,152,34,62.73%
+src\viewmodels\factory.py,100.00%,36,0,100.00%,0,0,100.00%
+src\viewmodels\moderation_viewmodel.py,100.00%,92,0,94.44%,18,1,99.09%
+src\viewmodels\notes_viewmodel.py,94.85%,272,14,83.33%,78,13,92.29%
+src\viewmodels\points_viewmodel.py,94.44%,36,2,100.00%,2,0,94.74%
+src\viewmodels\preferences_viewmodel.py,100.00%,26,0,100.00%,2,0,100.00%
+src\viewmodels\result.py,100.00%,14,0,100.00%,0,0,100.00%
+src\viewmodels\rewards.py,96.88%,32,1,50.00%,2,1,94.12%
+src\viewmodels\storage.py,100.00%,5,0,100.00%,0,0,100.00%
+src\viewmodels\store.py,100.00%,50,0,100.00%,8,0,100.00%
+src\viewmodels\summary_viewmodel.py,100.00%,31,0,100.00%,0,0,100.00%
+src\viewmodels\validation.py,100.00%,36,0,100.00%,18,0,100.00%
+src\viewmodels\workflow.py,100.00%,57,0,100.00%,14,0,100.00%

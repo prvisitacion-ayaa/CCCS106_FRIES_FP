@@ -1,4 +1,4 @@
-# Learn2Earn: An Academic Note-Sharing and Reward Platform
+﻿# Learn2Earn: An Academic Note-Sharing and Reward Platform
 
 *Share Knowledge. Earn Rewards. Learn Together.*
 
@@ -6,15 +6,15 @@
 
 | Course | Video (YouTube, Unlisted) |
 |---|---|
-| CCCS 106 – demo and code walkthrough | **TODO (team):** paste link |
-| CS 3110 – requirements, design, verification and demo | **TODO (team):** paste link (add in a README-only commit after the release tag) |
+| CCCS 106 â€“ demo and code walkthrough | **TODO (team):** paste link |
+| CS 3110 â€“ requirements, design, verification and demo | **TODO (team):** paste link (add in a README-only commit after the release tag) |
 
-**Release:** `v1.0.0` (annotated Git tag and GitHub Release) – **TODO (team):** link to the GitHub Release page.
+**Release:** `v1.0.0` (annotated Git tag and GitHub Release) â€“ **TODO (team):** link to the GitHub Release page.
 
 **Project:** Learn2Earn
 **Institution:** Camarines Sur Polytechnic Colleges (CSPC)
 **Department:** College of Computer Studies
-**Courses:** CCCS 106 – Application Development and Emerging Technologies / CS 319 – Information Assurance and Security / CS 3110 – Software Engineering 1
+**Courses:** CCCS 106 â€“ Application Development and Emerging Technologies / CS 319 â€“ Information Assurance and Security / CS 3110 â€“ Software Engineering 1
 **Application Version:** 1.0.0
 **Project Status:** Release 1.0.0
 
@@ -72,7 +72,7 @@ The project supports **United Nations Sustainable Development Goal 4 (SDG 4): Qu
 
 Learn2Earn uses a text-based recommendation approach involving:
 
-- TF-IDF (Term Frequency–Inverse Document Frequency).
+- TF-IDF (Term Frequencyâ€“Inverse Document Frequency).
 - Cosine similarity.
 - Text preprocessing and feature extraction.
 - Relevance-based resource ranking.
@@ -84,7 +84,7 @@ Resources are classified using relevance thresholds:
 | Similarity Score | Classification |
 |---|---|
 | 0.35 and above | Most Relevant |
-| 0.15–0.34 | Relevant |
+| 0.15â€“0.34 | Relevant |
 | Below 0.15 | Related Resource |
 
 The similarity percentage represents the calculated textual similarity score, not guaranteed search accuracy.
@@ -130,15 +130,15 @@ Learn2Earn follows a layered architecture using the Model-View-ViewModel (MVVM) 
 
 ### Application Layers
 
-1. **Views** – Present the user interface and handle user interactions.
-2. **ViewModels** – Manage application behavior, validation, and communication between views and services.
-3. **Services** – Handle application logic, authentication support, search, evaluation, and other reusable operations.
-4. **Repository** – Centralizes database operations.
-5. **Database** – Stores application records using SQLite.
+1. **Views** â€“ Present the user interface and handle user interactions.
+2. **ViewModels** â€“ Manage application behavior, validation, and communication between views and services.
+3. **Services** â€“ Handle application logic, authentication support, search, evaluation, and other reusable operations.
+4. **Repository** â€“ Centralizes database operations.
+5. **Database** â€“ Stores application records using SQLite.
 
 ### Architecture Flow
 
-Flet Views → ViewModels → Services → Repository → SQLite Database
+Flet Views â†’ ViewModels â†’ Services â†’ Repository â†’ SQLite Database
 
 The application also includes an AppStore component for shared application state and state-related functionality.
 
@@ -226,73 +226,73 @@ The main project directory is organized as follows:
 
 ```text
 Learn2Earn/
-│
-├── backend/
-│   ├── app/
-│   └── tests/
-│
-├── docs/
-│   ├── security_design.md
-│   ├── threat_model_and_risks.md
-│   ├── rbac_gate_check.md
-│   ├── policy_and_compliance.md
-│   ├── bia_and_recovery.md
-│   ├── test_and_pentest_report.md
-│   ├── dev_log.md
-│   ├── contribution_and_ai_statement.md
-│   ├── CS3110_FRIES_Capstone_Manuscript.pdf
-│   ├── srs/                    # SRS diagrams and sources
-│   ├── architecture/           # architecture diagrams and ADR sources
-│   ├── testing/                # requirements.csv, test_cases.csv
-│   ├── release/                # release plan
-│   ├── planning/               # estimate and risk register
-│   └── evidence/               # pytest, coverage, layer check, trace check output
-│
-├── scripts/
-│   └── seed_demo.py
-│
-├── tools/                      # CS 3110 verification tools
-│   ├── check_layers.py
-│   ├── trace_check.py
-│   └── pm_toolkit.toml
-│
-├── src/
-│   ├── assets/
-│   │
-│   ├── data/
-│   │   ├── database.py
-│   │   ├── models.py
-│   │   ├── repository.py
-│   │   └── seed.py
-│   │
-│   ├── security/
-│   │   ├── auth.py
-│   │   ├── rbac.py
-│   │   ├── audit.py
-│   │   └── crypto.py
-│   │
-│   ├── services/
-│   │   ├── authentication
-│   │   ├── API client
-│   │   ├── search
-│   │   ├── evaluation
-│   │   └── other application services
-│   │
-│   ├── viewmodels/
-│   │
-│   ├── views/
-│   │
-│   └── main.py
-│
-├── tests/
-│
-├── .env.example
-├── CHANGELOG.md
-├── LICENSE
-├── MERGE_NOTES.md
-├── pyproject.toml
-├── requirements.txt
-└── README.md
+â”‚
+â”œâ”€â”€ backend/
+â”‚   â”œâ”€â”€ app/
+â”‚   â””â”€â”€ tests/
+â”‚
+â”œâ”€â”€ docs/
+â”‚   â”œâ”€â”€ security_design.md
+â”‚   â”œâ”€â”€ threat_model_and_risks.md
+â”‚   â”œâ”€â”€ rbac_gate_check.md
+â”‚   â”œâ”€â”€ policy_and_compliance.md
+â”‚   â”œâ”€â”€ bia_and_recovery.md
+â”‚   â”œâ”€â”€ test_and_pentest_report.md
+â”‚   â”œâ”€â”€ dev_log.md
+â”‚   â”œâ”€â”€ contribution_and_ai_statement.md
+â”‚   â”œâ”€â”€ CS3110_FRIES_Capstone_Manuscript.pdf
+â”‚   â”œâ”€â”€ srs/                    # SRS diagrams and sources
+â”‚   â”œâ”€â”€ architecture/           # architecture diagrams and ADR sources
+â”‚   â”œâ”€â”€ testing/                # requirements.csv, test_cases.csv
+â”‚   â”œâ”€â”€ release/                # release plan
+â”‚   â”œâ”€â”€ planning/               # estimate and risk register
+â”‚   â””â”€â”€ evidence/               # pytest, coverage, layer check, trace check output
+â”‚
+â”œâ”€â”€ scripts/
+â”‚   â””â”€â”€ seed_demo.py
+â”‚
+â”œâ”€â”€ tools/                      # CS 3110 verification tools
+â”‚   â”œâ”€â”€ check_layers.py
+â”‚   â”œâ”€â”€ trace_check.py
+â”‚   â””â”€â”€ pm_toolkit.toml
+â”‚
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ assets/
+â”‚   â”‚
+â”‚   â”œâ”€â”€ data/
+â”‚   â”‚   â”œâ”€â”€ database.py
+â”‚   â”‚   â”œâ”€â”€ models.py
+â”‚   â”‚   â”œâ”€â”€ repository.py
+â”‚   â”‚   â””â”€â”€ seed.py
+â”‚   â”‚
+â”‚   â”œâ”€â”€ security/
+â”‚   â”‚   â”œâ”€â”€ auth.py
+â”‚   â”‚   â”œâ”€â”€ rbac.py
+â”‚   â”‚   â”œâ”€â”€ audit.py
+â”‚   â”‚   â””â”€â”€ crypto.py
+â”‚   â”‚
+â”‚   â”œâ”€â”€ services/
+â”‚   â”‚   â”œâ”€â”€ authentication
+â”‚   â”‚   â”œâ”€â”€ API client
+â”‚   â”‚   â”œâ”€â”€ search
+â”‚   â”‚   â”œâ”€â”€ evaluation
+â”‚   â”‚   â””â”€â”€ other application services
+â”‚   â”‚
+â”‚   â”œâ”€â”€ viewmodels/
+â”‚   â”‚
+â”‚   â”œâ”€â”€ views/
+â”‚   â”‚
+â”‚   â””â”€â”€ main.py
+â”‚
+â”œâ”€â”€ tests/
+â”‚
+â”œâ”€â”€ .env.example
+â”œâ”€â”€ CHANGELOG.md
+â”œâ”€â”€ LICENSE
+â”œâ”€â”€ MERGE_NOTES.md
+â”œâ”€â”€ pyproject.toml
+â”œâ”€â”€ requirements.txt
+â””â”€â”€ README.md
 ```
 
 The structure above summarizes the major project directories. Individual files and subdirectories may vary as development continues.
@@ -589,8 +589,8 @@ python tools/trace_check.py docs/testing/requirements.csv docs/testing/test_case
 
 | Requirement | State | Reason |
 |---|---|---|
-| REQ-F-035 – OCR for scanned PDFs and images | Deferred | Out of scope for v1.0.0; students paste text from scans instead. |
-| REQ-NF-PORT-002 – packaged Windows build | Partially implemented | Packaged build is not yet verified (see Section 12, item 8). |
+| REQ-F-035 â€“ OCR for scanned PDFs and images | Deferred | Out of scope for v1.0.0; students paste text from scans instead. |
+| REQ-NF-PORT-002 â€“ packaged Windows build | Partially implemented | Packaged build is not yet verified (see Section 12, item 8). |
 
 **TODO (team):** add any other requirement from `docs/testing/requirements.csv` that the final release does not fully implement.
 
