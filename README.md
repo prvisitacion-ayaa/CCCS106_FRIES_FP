@@ -643,9 +643,9 @@ The packaged application is intended to run without requiring the recipient to i
 
 | Member | Assigned Role | Responsibilities |
 |---|---|---|
-| [Member 1] | [Role] | [Assigned features and contributions] |
-| [Member 2] | [Role] | [Assigned features and contributions] |
-| [Member 3] | Testing | Test execution, verification, and documentation of issues |
+| Visitacion, Princess Shyla | UI | [Assigned features and contributions] |
+| Villazer, Devine Grace | Backend | [Assigned features and contributions] |
+| Nomo, Micabelle Allison | Testing | Test execution, verification, and documentation of issues |
 
 Update this table with the actual team members and their contributions.
 
@@ -743,7 +743,6 @@ This project is distributed under the license included in:
 
 [\[YouTube Link\]](https://youtu.be/b4Nww4k8B3E?si=pU3dge5Jlri4TV-k)
 
-Both videos should be uploaded as Unlisted videos, and their links should be included in the final submission.
 
 ---
 
