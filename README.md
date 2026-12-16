@@ -235,9 +235,9 @@ A feature or user story is considered **Done** only when:
 
 | Member | Role | Owned Features (End-to-End: View, ViewModel, Repository, Tests) |
 | :--- | :--- | :--- |
-| **[Member 1 Name]** | **Lead UI & Notes Workspace** | Academic Notes CRUD, Search & Recommender Engine, Responsive Shell (`360px`/`1280px`), CI/Ruff Quality |
-| **[Member 2 Name]** | **Data, Analytics & Rewards** | Points Ledger & Rewards Store, Data Summary & Accuracy Metrics, SQLite Schema & OS Data Paths |
-| **[Member 3 Name]** | **State Workflow, Security & Release** | Multi-State Moderation Workflow & Undo (`ST1`–`ST5`), RBAC/Auth Security, Packaging & Release (`v1.0.0`) |
+| **Princess Shayla B. Visitacion** | **Lead UI & Notes Workspace** | Academic Notes CRUD, Search & Recommender Engine, Responsive Shell (`360px`/`1280px`), CI/Ruff Quality |
+| **Devine Grace S. Villazer** | **Data, Analytics & Rewards** | Points Ledger & Rewards Store, Data Summary & Accuracy Metrics, SQLite Schema & OS Data Paths |
+| **Micabelle Alisson L. Nomo** | **State Workflow, Security & Release** | Multi-State Moderation Workflow & Undo (`ST1`–`ST5`), RBAC/Auth Security, Packaging & Release (`v1.0.0`) |
 
 ---
 
