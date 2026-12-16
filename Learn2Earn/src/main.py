@@ -1,15 +1,14 @@
 """Learn2Earn entry point: sets up logging, the database and the first screen."""
 
 import logging
+from pathlib import Path
 
 import flet as ft
 
 import app_info
-from pathlib import Path
 from data import paths
 from data.env_file import load_env_file
 from data.repository import Repository
-from services.api_client import APIClient
 from viewmodels.factory import build_viewmodels
 from views.auth_views import forgot_password_screen, login_screen, register_screen
 from views.components import BLUE
@@ -30,7 +29,8 @@ def configure_logging() -> None:
 
 def main(page: ft.Page) -> None:
     """Build the app on the given page."""
-    load_env_file(Path(__file__).resolve().parent.parent / ".env")  # SMTP settings etc. from a .env file in the folder you launch from
+    # SMTP settings etc. come from a .env file next to the project folder, if present.
+    load_env_file(Path(__file__).resolve().parent.parent / ".env")
     configure_logging()
     page.title = f"{app_info.APP_NAME} {app_info.APP_VERSION}"
     page.padding = 0
@@ -53,8 +53,7 @@ def main(page: ft.Page) -> None:
         )
         return
 
-    api_client = APIClient()
-    vm = build_viewmodels(repo, api_client=api_client)
+    vm = build_viewmodels(repo)
     ctx = ViewContext(page, vm)
     page.theme_mode = ft.ThemeMode.DARK if vm.prefs.theme == "dark" else ft.ThemeMode.LIGHT
     shell: Shell | None = None

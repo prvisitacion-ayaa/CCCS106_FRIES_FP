@@ -2,8 +2,6 @@
 
 import sqlite3
 
-import pytest
-
 from data.database import connect, initialize
 from services.keywords import MAX_KEYWORDS, parse_keywords, suggest_keywords
 from services.originality import OriginalityChecker, Source, containment

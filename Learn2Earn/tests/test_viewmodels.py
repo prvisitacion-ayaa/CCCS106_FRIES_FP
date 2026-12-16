@@ -1,5 +1,3 @@
-from unittest.mock import Mock
-
 from data.models import NoteFields
 from data.seed import seed_demo_data
 from tests.conftest import LONG_TEXT, make_fields
@@ -16,138 +14,6 @@ def test_register_validates_every_field(vm):
     result = vm.auth.register("", "bad", "x", "", "")
     assert not result.ok
     assert set(result.errors) == {"full_name", "email", "password", "course", "year_level"}
-
-
-def test_cloud_registration_uses_api_without_local_pending_record(vm):
-    """Cloud registration delegates to the API, not local SQLite."""
-    api = Mock()
-    api.register_student.return_value = {
-        "message": "Verification code sent. It expires in 10 minutes."
-    }
-
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    result = auth.request_registration_verification(
-        "Cloud Test Student",
-        email,
-        "Passw0rd1",
-        "BSCS",
-        "1st Year",
-    )
-
-    assert result.ok
-    api.register_student.assert_called_once_with({
-        "full_name": "Cloud Test Student",
-        "email": email,
-        "password": "Passw0rd1",
-        "course": "BSCS",
-        "year_level": "1st Year",
-    })
-    assert vm.repo.get_pending_registration(email) is None
-    assert vm.repo.get_credentials(email) is None
-
-def test_cloud_registration_verification_returns_to_login(vm):
-    """Successful cloud verification clears the temporary API session."""
-    api = Mock()
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    code = "123456"
-
-    result = auth.complete_registration(email, code)
-
-    assert result.ok
-    api.verify_registration.assert_called_once_with(email, code)
-    api.logout.assert_called_once()
-    assert vm.repo.get_credentials(email) is None
-
-
-def test_cloud_forgot_password_returns_recovery_stage(vm):
-    api = Mock()
-    api.forgot_password.return_value = {
-        "message": "Recovery code sent.",
-        "stage": "reset",
-    }
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    result = auth.start_forgot_password(email)
-
-    assert result.ok
-    assert result.data == {"stage": "reset"}
-    api.forgot_password.assert_called_once_with(email)
-
-
-def test_cloud_existing_email_verification_resend_uses_api(vm):
-    api = Mock()
-    api.forgot_password.return_value = {
-        "message": "Verification code sent."
-    }
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    result = auth.request_existing_email_verification(email)
-
-    assert result.ok
-    api.forgot_password.assert_called_once_with(email)
-
-
-def test_cloud_existing_email_verification_uses_api(vm):
-    api = Mock()
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    code = "123456"
-    result = auth.complete_existing_email_verification(email, code)
-
-    assert result.ok
-    api.verify_existing_email.assert_called_once_with(email, code)
-
-
-def test_cloud_password_reset_request_uses_api(vm):
-    api = Mock()
-    api.forgot_password.return_value = {
-        "message": "Reset code sent."
-    }
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    result = auth.request_reset(email)
-
-    assert result.ok
-    api.forgot_password.assert_called_once_with(email)
-
-
-def test_cloud_password_reset_code_verification_uses_api(vm):
-    api = Mock()
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    code = "123456"
-    result = auth.verify_reset_code(email, code)
-
-    assert result.ok
-    api.verify_reset_code.assert_called_once_with(email, code)
-
-
-def test_cloud_password_reset_uses_api(vm):
-    api = Mock()
-    api.reset_password.return_value = {
-        "message": "Password successfully reset."
-    }
-    auth = build_viewmodels(vm.repo, api_client=api).auth
-
-    email = "cloudtest@my.cspc.edu.ph"
-    code = "123456"
-    new_password = "NewPass123"
-
-    result = auth.reset_password(email, code, new_password)
-
-    assert result.ok
-    api.reset_password.assert_called_once_with(
-        email, code, new_password
-    )
 
 
 def test_register_then_login(vm):
@@ -188,10 +54,12 @@ def test_register_duplicate_email(vm):
     assert "email" in second.errors
 
 
-def test_login_failures_share_one_message(vm, student):
+def test_login_failures_show_specific_messages(vm, student):
     unknown = vm.auth.login("nobody@my.cspc.edu.ph", "Password1")
     wrong = vm.auth.login(student.email, "WrongPass9")
-    assert unknown.message == wrong.message == "Incorrect email or password."
+
+    assert unknown.message == "This email is not registered."
+    assert wrong.message == "Incorrect email or password."
 
 
 def test_disabled_account_cannot_login(vm, student, repo):

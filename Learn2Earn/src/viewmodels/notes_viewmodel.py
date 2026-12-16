@@ -3,16 +3,12 @@
 import re
 import shutil
 import uuid
-import httpx
-import tempfile
-
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from data import paths
 from data.models import Note, NoteFields, User
 from data.repository import Repository
-from services.api_client import APIClient
 from services.keywords import MAX_KEYWORDS, join_keywords, parse_keywords, suggest_keywords
 from services.originality import OriginalityChecker, OriginalityResult, Source
 from services.recommender import Recommender, note_document, relevance_label
@@ -22,6 +18,7 @@ from viewmodels import validation as v
 from viewmodels.result import Result
 from viewmodels.store import AppStore
 from viewmodels.workflow import NoteStatus, WorkflowService
+from services.api_client import APIClient, APIError
 
 MAX_FILE_BYTES = 200_000
 TEXT_EXTENSIONS = (".txt", ".md")
@@ -74,6 +71,31 @@ class SearchHit:
         """The cosine similarity as a whole percentage (0 for unranked results)."""
         return round(self.score * 100)
 
+def _cloud_note_to_model(data: dict) -> Note:
+    """Convert a cloud API note response into the desktop Note model."""
+    return Note(
+        id=int(data["id"]),
+        owner_id=int(data["owner_id"]),
+        owner_name=str(data.get("owner_name") or ""),
+        title=str(data.get("title") or ""),
+        subject=str(data.get("subject") or ""),
+        topic=str(data.get("topic") or ""),
+        course=str(data.get("course") or ""),
+        level=str(data.get("level") or ""),
+        description=str(data.get("description") or ""),
+        content=str(data.get("content") or ""),
+        file_name=str(data.get("file_name") or ""),
+        file_path="",
+        status=str(data.get("status") or ""),
+        accuracy_score=data.get("accuracy_score"),
+        points_awarded=int(data.get("points_awarded") or 0),
+        reviewer_comment=str(data.get("reviewer_comment") or ""),
+        created_at=str(data.get("created_at") or ""),
+        updated_at=str(data.get("updated_at") or ""),
+        deleted_at=data.get("deleted_at"),
+        keywords=str(data.get("keywords") or ""),
+    )
+
 
 class NotesViewModel:
     """Everything a student can do with notes."""
@@ -94,52 +116,22 @@ class NotesViewModel:
         self._store = store
         self._recommender = recommender
         self._workflow = workflow
-        self._api = api_client
+        self._api_client = api_client
 
-    @staticmethod
-    def _api_note_to_model(data: dict) -> Note:
-        """Convert a shared API note into the desktop Note model."""
-        return Note(
-            id=data["id"],
-            owner_id=data["owner_id"],
-            owner_name=data["owner_name"],
-            title=data["title"],
-            subject=data["subject"],
-            topic=data["topic"],
-            course=data["course"],
-            level=data["level"],
-            description=data["description"],
-            content=data["content"],
-            file_name=data["file_name"],
-            file_path="",
-            status=data["status"],
-            accuracy_score=data["accuracy_score"],
-            points_awarded=data["points_awarded"],
-            reviewer_comment=data["reviewer_comment"],
-            created_at=data["created_at"],
-            updated_at=data["updated_at"],
-            deleted_at=data["deleted_at"],
-            keywords=data["keywords"],
-        )
 
-    @staticmethod
-    def _cloud_error(exc: Exception) -> str:
-        """Convert cloud API errors into readable messages."""
-        if isinstance(exc, httpx.HTTPStatusError):
-            try:
-                detail = exc.response.json().get("detail")
-                if detail:
-                    return str(detail)
-            except (ValueError, AttributeError):
-                pass
-            return f"Cloud server returned HTTP {exc.response.status_code}."
+    def _approved_notes(self) -> list[Note]:
+        """Load approved notes from the cloud or local repository."""
+        if self._api_client is not None:
+            return [
+                _cloud_note_to_model(item)
+                for item in self._api_client.list_shared_notes()
+            ]
 
-        if isinstance(exc, httpx.RequestError):
-            return "Could not connect to Learn2Earn cloud. Check your internet connection."
-
-        return str(exc)
+        return self._repo.list_approved_student_notes()
 
     # ---- derived state (computed on demand, never stored twice) -----------
+
+        # ---- derived state (computed on demand, never stored twice) -----------
 
     @property
     def user(self) -> User:
@@ -169,7 +161,11 @@ class NotesViewModel:
 
     def subjects(self) -> list[str]:
         """Distinct subjects of approved notes, for the filter drop-down."""
-        return [s for s, _ in self._repo.approved_by_subject()]
+        return sorted({
+            note.subject
+            for note in self._approved_notes()
+            if note.subject.strip()
+        })
 
     # ---- validation and saving --------------------------------------------
 
@@ -207,93 +203,6 @@ class NotesViewModel:
 
         return errors
 
-    def _save_cloud_note(
-        self, clean: NoteFields, submit: bool, note_id: int | None = None
-    ) -> Result:
-        """Create or update a note through the shared cloud API."""
-        try:
-            cloud_notes = self._api.list_my_notes()
-
-            # Check duplicate titles against this user's cloud notes.
-            twin = next(
-                (
-                    item for item in cloud_notes
-                    if item["title"].casefold() == clean.title.casefold()
-                    and item["id"] != note_id
-                ),
-                None,
-            )
-            if twin:
-                return Result.failure(
-                    "You already have a note with this title.",
-                    {"title": "You already have a note with this title."},
-                )
-
-            if submit:
-                duplicate = self.check_originality(clean.content, note_id)
-                if duplicate.blocks_submission:
-                    return Result.failure(
-                        f"This note is almost identical to '{duplicate.matched_title}' "
-                        f"by {duplicate.matched_owner}. Submit only your own original notes.",
-                        {"content": "The text is a copy of an existing note."},
-                    )
-
-                if not clean.keywords:
-                    clean = replace(
-                        clean, keywords=join_keywords(self._suggest(clean, note_id))
-                    )
-
-            payload = {
-                "title": clean.title,
-                "subject": clean.subject,
-                "topic": clean.topic,
-                "course": clean.course,
-                "level": clean.level,
-                "description": clean.description,
-                "content": clean.content,
-                "keywords": clean.keywords,
-            }
-
-            if note_id is None:
-                saved = self._api.create_note(payload)
-                note_id = saved["id"]
-                message = "Draft saved to the cloud."
-            else:
-                existing = next(
-                    (item for item in cloud_notes if item["id"] == note_id),
-                    None,
-                )
-                if existing is None:
-                    return Result.failure("That cloud note no longer exists.")
-
-                if existing["status"] not in (
-                    NoteStatus.DRAFT.value,
-                    NoteStatus.REJECTED.value,
-                ):
-                    return Result.failure(
-                        f"A {existing['status']} note cannot be edited."
-                    )
-
-                saved = self._api.update_note(note_id, payload)
-                message = "Draft updated in the cloud."
-
-            # Upload only when the user selected a new attachment.
-            if clean.file_path:
-                saved = self._api.upload_attachment(note_id, clean.file_path)
-
-            if submit:
-                saved = self._api.submit_note(note_id)
-                message = (
-                    "Submitted for review. You will earn points once it is approved."
-                )
-
-            self._store.editing_note_id = None
-            self._store.notify("notes")
-            return Result.success(message, self._api_note_to_model(saved))
-
-        except (httpx.HTTPError, RuntimeError, OSError, KeyError, ValueError) as exc:
-            return Result.failure(self._cloud_error(exc))
-
     def save_note(self, fields: NoteFields, submit: bool, note_id: int | None = None) -> Result:
         """Create a note (note_id None) or update a Draft/Rejected one; optionally submit it."""
         errors = self.validate(fields, for_review=submit)
@@ -312,10 +221,6 @@ class NotesViewModel:
             fields.file_path,
             join_keywords(parse_keywords(fields.keywords)),
         )
-
-        if self._api is not None:
-            return self._save_cloud_note(clean, submit, note_id)
-
         twin = self._repo.find_note_by_title(self.user.id, clean.title)
         if twin is not None and twin.id != note_id:
             return Result.failure(
@@ -412,35 +317,6 @@ class NotesViewModel:
 
     def submit_for_review(self, note_id: int) -> Result:
         """Draft or Rejected -> Pending, after re-checking the content rules."""
-        if self._api is not None:
-            try:
-                note = self.get_note(note_id)
-                if note is None:
-                    return Result.failure("That cloud note no longer exists.")
-
-                if (
-                    len(note.content.strip()) < MIN_CONTENT_CHARS
-                    and not note.file_name
-                ):
-                    return Result.failure(
-                        f"Add at least {MIN_CONTENT_CHARS} characters of note text "
-                        "or attach a file before submitting."
-                    )
-
-                duplicate = self.check_originality(note.content, note_id)
-                if duplicate.blocks_submission:
-                    return Result.failure(
-                        f"This note is almost identical to '{duplicate.matched_title}' "
-                        f"by {duplicate.matched_owner}. Submit only your own original notes."
-                    )
-
-                self._api.submit_note(note_id)
-                self._store.notify("notes")
-                return Result.success(
-                    "Submitted for review. You will earn points once it is approved."
-                )
-            except (httpx.HTTPError, RuntimeError, KeyError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
         note = self._repo.get_note(note_id)
         if (
             note is not None
@@ -465,27 +341,6 @@ class NotesViewModel:
 
     def delete_note(self, note_id: int) -> Result:
         """Soft-delete one of my notes; the action can be undone from the store."""
-        if self._api is not None:
-            try:
-                note = self.get_note(note_id)
-                if note is None or note.owner_id != self.user.id:
-                    return Result.failure("That cloud note no longer exists.")
-
-                self._api.delete_note(note_id)
-
-                def revert() -> None:
-                    try:
-                        self._api.restore_note(note_id)
-                        self._store.notify("notes")
-                    except (httpx.HTTPError, RuntimeError, KeyError, ValueError):
-                        self._store.notify("notes")
-
-                self._store.push_undo(f"Deleted '{note.title}'", revert)
-                self._store.notify("notes")
-                return Result.success(f"'{note.title}' was deleted.")
-
-            except (httpx.HTTPError, RuntimeError, KeyError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
         note = self._repo.get_note(note_id)
         if note is None or note.deleted_at or note.owner_id != self.user.id:
             return Result.failure("That note no longer exists.")
@@ -523,7 +378,7 @@ class NotesViewModel:
     def _corpus(self, exclude_id: int | None) -> list[str]:
         return [
             n.content
-            for n in self._repo.list_approved_student_notes()
+            for n in self._approved_notes()
             if n.id != exclude_id and n.content.strip()
         ]
     # ---- sharing -----------------------------------------------------------
@@ -574,38 +429,6 @@ class NotesViewModel:
         date_to: str | None = None,
     ) -> list[Note]:
         """My live notes, filtered by text and date, then sorted."""
-        if self._api is not None:
-            try:
-                notes = [
-                    self._api_note_to_model(item)
-                    for item in self._api.list_my_notes()
-                ]
-            except (httpx.HTTPError, RuntimeError, KeyError, ValueError):
-                return []
-
-            if text:
-                query = text.casefold()
-                notes = [
-                    note for note in notes
-                    if query in note.title.casefold()
-                    or query in note.subject.casefold()
-                    or query in note.topic.casefold()
-                ]
-
-            if date_from:
-                notes = [note for note in notes if note.created_at[:10] >= date_from]
-            if date_to:
-                notes = [note for note in notes if note.created_at[:10] <= date_to]
-
-            if sort == "title":
-                return sorted(notes, key=lambda note: note.title.casefold())
-            if sort == "status":
-                order = [status.value for status in NoteStatus]
-                return sorted(
-                    notes,
-                    key=lambda note: (order.index(note.status), -note.id),
-                )
-            return notes
         notes = self._repo.list_notes(
             owner_id=self.user.id,
             text=text,
@@ -630,18 +453,9 @@ class NotesViewModel:
         """
         if not self.filters_unlocked:
             subject = level = None
-
-        if self._api is not None:
-            candidates = [
-                self._api_note_to_model(data)
-                for data in self._api.list_shared_notes()
-            ]
-        else:
-            candidates = self._repo.list_approved_student_notes()
-
         candidates = [
             n
-            for n in candidates
+            for n in self._approved_notes()
             if (not subject or n.subject.casefold() == subject.casefold())
             and (not level or n.level == level)
         ]
@@ -671,7 +485,7 @@ class NotesViewModel:
 
     def related_notes(self, note_id: int, limit: int = 3) -> list[SearchHit]:
         """Find similar approved student resources, excluding the source resource."""
-        candidates = self._repo.list_approved_student_notes()
+        candidates = self._approved_notes()
 
         by_id = {n.id: n for n in candidates}
 
@@ -710,7 +524,7 @@ class NotesViewModel:
         seen = {n.id for n in saved}
         candidates = [
             n
-            for n in self._repo.list_approved_student_notes()
+            for n in self._approved_notes()
             if n.owner_id != user.id and n.id not in seen
         ]
         by_id = {n.id: n for n in candidates}
@@ -745,40 +559,6 @@ class NotesViewModel:
         self._store.notify("notes")
         return Result.success("Saved for later.")
 
-    def download_attachment(self, note_id: int, file_name: str) -> Result:
-        """Download a cloud attachment into a temporary folder."""
-        if self._api is None:
-            return Result.failure("Cloud storage is not connected.")
-
-        try:
-            content = self._api.download_attachment(note_id)
-
-            folder = Path(tempfile.gettempdir()) / "Learn2EarnDownloads"
-            folder.mkdir(parents=True, exist_ok=True)
-
-            safe_name = Path(file_name).name or "attachment"
-            destination = folder / f"{uuid.uuid4().hex}_{safe_name}"
-            destination.write_bytes(content)
-
-            return Result.success(
-                f"{safe_name} downloaded successfully.",
-                str(destination),
-            )
-
-        except (httpx.HTTPError, RuntimeError, OSError, ValueError) as exc:
-            return Result.failure(self._cloud_error(exc))
-
     def get_note(self, note_id: int) -> Note | None:
         """Fetch one note (used by the edit form)."""
-        if self._api is not None:
-            try:
-                notes = self._api.list_my_notes()
-                data = next(
-                    (item for item in notes if item["id"] == note_id),
-                    None,
-                )
-                return self._api_note_to_model(data) if data else None
-            except (httpx.HTTPError, RuntimeError, KeyError, ValueError):
-                return None
-
         return self._repo.get_note(note_id)

@@ -2,10 +2,11 @@
 
 import shutil
 from pathlib import Path
+
 import flet as ft
 
 import app_info
-from data import paths
+from viewmodels import storage as paths
 from views.base import BaseView
 from views.components import card, fit_width, muted, page_header
 

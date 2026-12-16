@@ -7,7 +7,6 @@ import secrets
 
 from data.models import NoteFields
 from data.repository import DuplicateEmailError, Repository
-from services.security import hash_password
 
 DEMO_STUDENTS = (
     ("Demo Student One", "demo.one@my.cspc.edu.ph", "BS Computer Science", "1st Year"),
@@ -133,7 +132,8 @@ def seed_demo_data(repo: Repository) -> bool:
     """Insert the demo students, notes and references. Returns False if already loaded."""
     owner_ids: list[int] = []
     for name, email, course, year in DEMO_STUDENTS:
-        password_hash, salt = hash_password(secrets.token_urlsafe(24))
+        # Demo accounts get a random hash nobody knows, so they can never be logged into.
+        password_hash, salt = secrets.token_hex(32), secrets.token_hex(16)
         try:
             owner_ids.append(repo.create_user(name, email, password_hash, salt, course, year))
         except DuplicateEmailError:

@@ -6,10 +6,24 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
+    # Runtime only: this list is what `flet build` bundles into the app.
     "flet==0.86.5",
+    "flet-desktop==0.86.5",
     "scikit-learn==1.9.1",
     "pypdf==6.17.0",
+    "bcrypt==5.1.0",
+    "cryptography>=44.0.0",
     "httpx>=0.27,<1.0",
+]
+
+[project.optional-dependencies]
+# Development and build tools: installed from requirements.txt, never bundled in the app.
+dev = [
+    "flet-cli==0.86.5",
+    "pytest==9.2.0",
+    "pytest-cov==6.2.1",
+    "ruff==0.16.9",
+    "fastapi==0.144.0",
 ]
 
 [tool.flet]
@@ -17,6 +31,7 @@ org = "ph.edu.cspc"
 product = "Learn2Earn"
 company = "CSPC College of Computer Studies"
 copyright = "Copyright (c) 2026 Learn2Earn Team"
+
 
 [tool.flet.app]
 path = "src"
@@ -40,7 +55,13 @@ select = ["E", "F", "I", "B", "UP", "D1"]
 ignore = ["D107"]
 
 [tool.ruff.lint.per-file-ignores]
+"backend/**" = ["B008", "B904", "E501", "D"]  # FastAPI Depends() defaults, Alembic migrations
+"tools/*" = ["E501", "D"]
+"evaluation/*" = ["D"]
+"scripts/*" = ["D"]
 "tests/*" = ["E501", "D"]
 "src/data/seed.py" = ["E501"]
 "src/views/*" = ["E501"]
 "src/**/__init__.py" = ["D104"]
+[tool.flet.flutter.pubspec.dependency_overrides]
+jni = "1.2.1"

@@ -1,75 +1,36 @@
-
-# Dependencies
-node_modules/
-.pnp
-.pnp.js
-venv/
-.venv/
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Environment Variables & Secrets
+# Secrets and local environment
 .env
 .env.*
 !.env.example
-*.pem
-*.key
+**/.env
+**/.env.*
+!**/.env.example
 
-# Build & Production Outputs
-dist/
-build/
-.next/
-out/
-.nuxt/
-.output/
-*.egg-info/
-
-# Testing & Coverage
-coverage/
-.nyc_output/
+# Python
+__pycache__/
+*.py[cod]
 .pytest_cache/
-htmlcov/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
 
-# Logs & Runtime Data
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-pids/
-*.pid
-*.seed
-*.pid.lock
+# Build output
+build/
+dist/
+*.spec
 
-# Local Databases & Caches
+# Local database and uploaded content
+*.db
 *.sqlite
 *.sqlite3
-*.db
-.cache/
-.eslintcache
-.stylelintcache
-.tsbuildinfo
-
-# IDE & Editor Settings
-.vscode/*
-!.vscode/settings.json
-!.vscode/extensions.json
-.idea/
-*.swp
-*.swo
-*~
-
-# Operating System Files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# Private uploaded files
 backend/storage/
+storage/
+
+# Logs and coverage
+*.log
+.coverage
+htmlcov/
+
+# Flet local runtime state
+.flet/storage/

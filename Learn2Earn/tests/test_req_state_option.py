@@ -6,11 +6,11 @@ import pytest
 from data.repository import Repository
 from services.security import verify_password
 from tests.conftest import make_fields
+from tests.test_reset_and_files import FakeMailer
 from viewmodels.factory import build_viewmodels
 from viewmodels.preferences_viewmodel import DEVICE
 from viewmodels.store import MAX_UNDO, AppStore
 from viewmodels.workflow import NoteStatus
-from tests.test_reset_and_files import FakeMailer
 
 
 def _grant(repo, user, points, reason="test grant"):

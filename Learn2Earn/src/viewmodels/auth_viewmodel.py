@@ -1,17 +1,25 @@
 """Registration, login and first-run administrator setup."""
 
+import hashlib
+import math
 import re
 import secrets
 import time
 from collections.abc import Callable
 
-import httpx
-
-from data.models import User
 from data.repository import DuplicateEmailError, Repository
-from services.api_client import APIClient
 from services.mailer import Mailer
-from services.security import hash_password, verify_password
+from services.api_client import APIClient, APIError
+from data.models import User
+from security.auth import (
+    hash_password,
+    verify_password,
+    needs_rehash,
+)
+from services.security import (
+    hash_password as hash_code,
+    verify_password as verify_code,
+)
 from viewmodels import validation as v
 from viewmodels.result import Result
 from viewmodels.store import AppStore
@@ -19,7 +27,9 @@ from viewmodels.store import AppStore
 OTP_MINUTES = 10
 MAX_RESET_ATTEMPTS = 5
 RESEND_SECONDS = 60
-
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 10 * 60
+SESSION_LIFETIME_SECONDS = 8 * 60 * 60
 
 class AuthViewModel:
     """Account rules. The hashed password never leaves this class and the repository."""
@@ -33,40 +43,17 @@ class AuthViewModel:
         api_client: APIClient | None = None,
     ) -> None:
         self._repo = repo
+        self._api_client = api_client
         self._store = store
         self._mailer = mailer or Mailer()
         self._clock = clock
-        self._api = api_client
-
-    @staticmethod
-    def _cloud_error(exc: Exception) -> str:
-        """Convert cloud authentication errors into readable messages."""
-        if isinstance(exc, httpx.HTTPStatusError):
-            try:
-                detail = exc.response.json().get("detail")
-                if detail:
-                    if isinstance(detail, list):
-                        return "; ".join(
-                            str(item.get("msg", "Invalid input"))
-                            for item in detail
-                        )
-                    return str(detail)
-            except (ValueError, AttributeError):
-                pass
-
-            return f"Cloud server returned HTTP {exc.response.status_code}."
-
-        if isinstance(exc, httpx.RequestError):
-            return (
-                "Cannot connect to Learn2Earn cloud. "
-                "Check your internet connection."
-            )
-
-        return str(exc)
 
     @property
     def needs_admin_setup(self) -> bool:
-        """True on a fresh database that has no administrator yet."""
+        """Show local first-admin setup only when cloud mode is disabled."""
+        if self._api_client is not None:
+            return False
+
         return not self._repo.has_admin()
 
 
@@ -97,25 +84,6 @@ class AuthViewModel:
 
         email = email.strip().lower()
 
-        if self._api is not None:
-            try:
-                data = self._api.register_student({
-                    "full_name": full_name.strip(),
-                    "email": email,
-                    "password": password,
-                    "course": course.strip(),
-                    "year_level": year_level.strip(),
-                })
-                return Result.success(
-                    data.get(
-                        "message",
-                        f"A verification code was sent to {email}. "
-                        "It expires in 10 minutes.",
-                    )
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
-
         if self._repo.get_credentials(email):
             return Result.failure(
                 "That email is already registered.",
@@ -138,7 +106,7 @@ class AuthViewModel:
             )
 
         code = f"{secrets.randbelow(1_000_000):06d}"
-        code_hash, code_salt = hash_password(code)
+        code_hash, code_salt = hash_code(code)
         password_hash, password_salt = hash_password(password)
 
         self._repo.replace_pending_registration(
@@ -179,22 +147,6 @@ class AuthViewModel:
             return Result.failure("Please fix the highlighted fields.", errors)
 
         email = email.strip().lower()
-
-        if self._api is not None:
-            try:
-                self._api.verify_registration(email, code.strip())
-
-                # Preserve the existing desktop behavior:
-                # return the student to the login screen.
-                self._api.logout()
-
-                return Result.success(
-                    "Email verified! Your account has been created. "
-                    "You can log in now."
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
-
         pending = self._repo.get_pending_registration(email)
 
         invalid = Result.failure(
@@ -217,7 +169,7 @@ class AuthViewModel:
                 "Too many incorrect attempts. Please register again."
             )
 
-        if not verify_password(code.strip(), pending.code_hash, pending.code_salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.code_salt):
             self._repo.add_registration_attempt(pending.id)
 
             if pending.attempts + 1 >= MAX_RESET_ATTEMPTS:
@@ -283,9 +235,15 @@ class AuthViewModel:
         self._store.notify("users")
         return Result.success("Account created. You can log in now.")
 
-    def login(self, email: str, password: str) -> Result:
-        """Check credentials and identify the incorrect login field."""
 
+
+
+
+
+    def login(self, email: str, password: str) -> Result:
+        """Authenticate a user and enforce the five-attempt login lockout."""
+
+        # Validate required fields first.
         if not email.strip():
             return Result.failure(
                 "Email is required.",
@@ -298,112 +256,258 @@ class AuthViewModel:
                 {"password": "Password is required."}
             )
 
-        if self._api is not None:
+        # When configured, the New Folder hosted API is the source of truth
+        # for authentication. Never silently fall back to the local database:
+        # that could reject valid cloud accounts or authenticate stale accounts.
+        if self._api_client is not None:
             try:
-                data = self._api.login(email.strip(), password)
-                user_data = data["user"]
-
+                payload = self._api_client.login(email, password)
+                remote = payload["user"]
                 user = User(
-                    id=user_data["id"],
-                    full_name=user_data["full_name"],
-                    email=user_data["email"],
-                    course=user_data["course"],
-                    year_level=user_data["year_level"],
-                    role=user_data["role"],
-                    is_active=user_data["is_active"],
-                    email_verified=user_data["email_verified"],
-                    profile_picture=user_data["profile_picture"],
-                    created_at=user_data["created_at"],
+                    id=int(remote["id"]),
+                    full_name=str(remote.get("full_name", "")),
+                    email=str(remote.get("email", email)).strip().lower(),
+                    course=str(remote.get("course", "")),
+                    year_level=str(remote.get("year_level", "")),
+                    role=str(remote.get("role", "student")),
+                    is_active=bool(remote.get("is_active", True)),
+                    created_at=str(remote.get("created_at", "")),
+                    profile_picture=str(remote.get("profile_picture") or ""),
+                    email_verified=bool(remote.get("email_verified", False)),
                 )
-
-                self._store.current_user = user
-                self._store.notify("session")
-                return Result.success(data=user)
-
-            except httpx.HTTPStatusError as exc:
-                if exc.response.status_code == 401:
-                    return Result.failure(
-                        "Incorrect email or password.",
-                        {"email": "Incorrect email or password."},
-                    )
-                return Result.failure("Login failed. Please try again.")
-
-            except httpx.RequestError:
-                return Result.failure(
-                    "Cannot connect to the Learn2Earn server. "
-                    "Check your internet connection and try again."
-                )
-
+            except APIError as exc:
+                return Result.failure(str(exc))
             except (KeyError, TypeError, ValueError):
-                return Result.failure(
-                    "The server returned an invalid login response."
-                )
+                return Result.failure("The Learn2Earn server returned incomplete account information.")
 
+            if not user.is_active:
+                self._api_client.logout()
+                return Result.failure("This account is disabled. Please contact the administrator.")
+
+            self._store.current_user = user
+            self._store.session_token = self._api_client.access_token
+            self._store.session_mode = "cloud"
+            self._store.notify("session")
+            return Result.success(data=user)
+
+        # Local authentication remains available for offline/development setups
+        # where no hosted API URL has been configured.
         found = self._repo.get_credentials(email.strip())
 
-        # Check whether the email exists.
+        # Check whether the email is registered.
         if found is None:
             return Result.failure(
-                "Incorrect email or password.",
+                "This email is not registered.",
                 {"email": "This email is not registered."}
             )
 
-        # Check whether the password matches.
+        now = self._clock()
+
+        # Check whether the account is currently locked.
+        _, locked_until = self._repo.get_login_lockout(found.user.id)
+
+        if locked_until is not None:
+            if now < locked_until:
+                return Result.failure(
+                    "Incorrect email or password.",
+                    {"password": "Incorrect email or password."}
+                )
+
+            # Clear expired login attempts.
+            self._repo.clear_login_attempts(found.user.id)
+
+        # Verify password.
         if not verify_password(
             password,
             found.password_hash,
             found.salt
         ):
+            self._repo.record_failed_login(
+                found.user.id,
+                now,
+                MAX_LOGIN_ATTEMPTS,
+                LOGIN_LOCKOUT_SECONDS,
+            )
+
             return Result.failure(
                 "Incorrect email or password.",
-                {"password": "Your password is incorrect."}
+                {"password": "Incorrect email or password."}
             )
+
         # Check whether the account is active.
         if not found.user.is_active:
             return Result.failure(
                 "This account is disabled. Please contact the administrator."
             )
 
+        # Clear failed login attempts after successful authentication.
+        self._repo.clear_login_attempts(found.user.id)
+
+        # Rehash password if needed.
+        if needs_rehash(found.salt):
+            new_hash, new_salt = hash_password(password)
+            self._repo.set_password(
+                found.user.id,
+                new_hash,
+                new_salt
+            )
+
+        # Create session.
+        session_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(
+            session_token.encode("utf-8")
+        ).hexdigest()
+
+        self._repo.create_session(
+            found.user.id,
+            token_hash,
+            now,
+            now + SESSION_LIFETIME_SECONDS,
+        )
+
+        # Update current session.
         self._store.current_user = found.user
+        self._store.session_token = session_token
+        self._store.session_mode = "local"
         self._store.notify("session")
 
         return Result.success(data=found.user)
 
+
+    def login_lockout_remaining(self, email: str) -> int:
+        """Return the remaining login lockout time in whole seconds."""
+
+        found = self._repo.get_credentials(email.strip())
+
+        if found is None:
+            return 0
+
+        _, locked_until = self._repo.get_login_lockout(found.user.id)
+
+        if locked_until is None:
+            return 0
+
+        remaining = math.ceil(locked_until - self._clock())
+
+        if remaining <= 0:
+            self._repo.clear_login_attempts(found.user.id)
+            return 0
+
+        return remaining
+
+
+    def validate_session(self) -> bool:
+        """Validate cloud sessions with the API and local sessions with SQLite.
+
+        A temporary network/server failure does not erase a valid in-memory cloud
+        session. The backend still enforces the token on every protected request.
+        Explicit 401/403 responses invalidate the cloud session immediately.
+        """
+        token = self._store.session_token
+        mode = self._store.session_mode
+
+        if not token or self._store.current_user is None:
+            if self._store.current_user is not None or token is not None:
+                self._store.clear_session()
+            return False
+
+        if mode == "cloud":
+            if self._api_client is None:
+                self._store.clear_session()
+                return False
+            try:
+                remote = self._api_client.get_me()
+                user = User(
+                    id=int(remote["id"]),
+                    full_name=str(remote.get("full_name", "")),
+                    email=str(remote.get("email", "")).strip().lower(),
+                    course=str(remote.get("course", "")),
+                    year_level=str(remote.get("year_level", "")),
+                    role=str(remote.get("role", "student")),
+                    is_active=bool(remote.get("is_active", True)),
+                    created_at=str(remote.get("created_at", "")),
+                    profile_picture=str(remote.get("profile_picture") or ""),
+                    email_verified=bool(remote.get("email_verified", False)),
+                )
+                if not user.is_active:
+                    self._api_client.logout()
+                    self._store.clear_session()
+                    return False
+                self._store.current_user = user
+                return True
+            except APIError as exc:
+                if exc.is_authentication_error:
+                    self._api_client.logout()
+                    self._store.clear_session()
+                    return False
+                # Preserve the in-memory session on transient network/5xx failures.
+                return True
+            except (KeyError, TypeError, ValueError):
+                self._api_client.logout()
+                self._store.clear_session()
+                return False
+
+        if mode != "local":
+            self._store.clear_session()
+            return False
+
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        user = self._repo.validate_session(token_hash, self._clock())
+
+        if user is None:
+            self._store.clear_session()
+            return False
+
+        self._store.current_user = user
+        return True
+
     def logout(self) -> None:
-        """Forget the current user."""
-        if self._api is not None:
-            self._api.logout()
+        """Revoke a local session or clear the cloud token, then reset app state."""
+        token = self._store.session_token
+        mode = self._store.session_mode
+        if token and mode == "local":
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            self._repo.revoke_session(token_hash, self._clock())
+        if mode == "cloud" and self._api_client is not None:
+            self._api_client.logout()
         self._store.clear_session()
 
+
     def start_forgot_password(self, email: str) -> Result:
-        """Send the appropriate recovery code without exposing account status."""
+        """Request a recovery code using the cloud or local account source."""
         if error := v.student_email_error(email):
             return Result.failure(error, {"email": error})
 
-        if self._api is not None:
+        email = email.strip().lower()
+
+        # Cloud accounts must be checked by the backend, not local SQLite.
+        if self._api_client is not None:
             try:
-                data = self._api.forgot_password(email.strip().lower())
-                return Result.success(
-                    data.get(
-                        "message",
-                        f"If this is an eligible account, a recovery code was sent. "
-                        f"It expires in {OTP_MINUTES} minutes.",
-                    ),
-                    data={"stage": data.get("stage", "verification")},
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
+                payload = self._api_client.forgot_password(email)
+            except APIError as exc:
+                return Result.failure(str(exc))
 
-        found = self._repo.get_credentials(email.strip().lower())
-
-        if (
-            found is None
-            or not found.user.is_active
-            or found.user.is_admin
-        ):
+            stage = payload.get("stage", "reset")
             return Result.success(
-                "If this is an eligible account, a recovery code was sent. "
-                f"It expires in {OTP_MINUTES} minutes."
+                str(payload.get(
+                    "message",
+                    "If this is an eligible account, a recovery code was sent."
+                )),
+                data={"stage": stage},
+            )
+
+        # Preserve the existing local recovery behavior.
+        found = self._repo.get_credentials(email)
+
+        if found is None:
+            return Result.failure(
+                "This email is not registered.",
+                {"email": "This email is not registered."}
+            )
+
+        if not found.user.is_active or found.user.is_admin:
+            return Result.failure(
+                "This account is not eligible for password recovery."
             )
 
         if found.user.email_verified:
@@ -429,18 +533,6 @@ class AuthViewModel:
         """Send an email verification code to an existing student account."""
         if error := v.student_email_error(email):
             return Result.failure(error, {"email": error})
-
-        if self._api is not None:
-            try:
-                data = self._api.forgot_password(email.strip().lower())
-                return Result.success(
-                    data.get(
-                        "message",
-                        "If this is an eligible account, a verification code was sent.",
-                    )
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
 
         if not self._mailer.is_configured:
             return Result.failure(
@@ -473,7 +565,7 @@ class AuthViewModel:
             )
 
         code = f"{secrets.randbelow(1_000_000):06d}"
-        code_hash, salt = hash_password(code)
+        code_hash, salt = hash_code(code)
 
         self._repo.replace_reset_code(
             found.user.id,
@@ -493,30 +585,36 @@ class AuthViewModel:
 
         return generic
 
+
     def complete_existing_email_verification(
         self, email: str, code: str
     ) -> Result:
-        """Verify an existing student's email using the emailed code."""
+        """Verify an existing student's email using cloud or local storage."""
         errors = v.collect(
             email=v.student_email_error(email),
-            code=None if re.fullmatch(r"\d{6}", code.strip()) else
-            "Enter the 6-digit code.",
+            code=(
+                None
+                if re.fullmatch(r"\d{6}", code.strip())
+                else "Enter the 6-digit code."
+            ),
         )
 
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
 
-        if self._api is not None:
-            try:
-                self._api.verify_existing_email(
-                    email.strip().lower(), code.strip()
-                )
-                return Result.success(
-                    "Email verified successfully. You can now use Forgot Password."
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
+        email = email.strip().lower()
+        code = code.strip()
 
+        if self._api_client is not None:
+            try:
+                payload = self._api_client.verify_existing_email(email, code)
+                return Result.success(
+                    str(payload.get("message", "Email verified successfully."))
+                )
+            except APIError as exc:
+                return Result.failure(str(exc))
+
+        # Existing local verification behavior.
         invalid = Result.failure(
             "The verification code is invalid or has expired.",
             {"code": "The verification code is invalid or has expired."},
@@ -547,7 +645,7 @@ class AuthViewModel:
                 "Too many incorrect attempts. Please request a new code."
             )
 
-        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+        if not verify_code(code, pending.code_hash, pending.salt):
             self._repo.add_reset_attempt(pending.id)
             return invalid
 
@@ -559,9 +657,8 @@ class AuthViewModel:
             found.user.full_name,
         )
 
-        return Result.success(
-            "Email verified successfully. You can now use Forgot Password."
-        )
+        return Result.success("Email verified successfully. You can now use Forgot Password.")
+
 
     # ---- forgot password (one-time code by email) -------------------------
 
@@ -573,20 +670,6 @@ class AuthViewModel:
         """
         if error := v.student_email_error(email):
             return Result.failure(error, {"email": error})
-
-        if self._api is not None:
-            try:
-                data = self._api.forgot_password(email.strip().lower())
-                return Result.success(
-                    data.get(
-                        "message",
-                        f"If this email is eligible, a reset code was sent. "
-                        f"It expires in {OTP_MINUTES} minutes.",
-                    )
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
-
         if not self._mailer.is_configured:
             return Result.failure(
                 "Email sending is not set up on this device. Please contact the administrator."
@@ -609,7 +692,7 @@ class AuthViewModel:
             wait = int(RESEND_SECONDS - (now - pending.created_ts)) + 1
             return Result.failure(f"Please wait {wait} seconds before requesting another code.")
         code = f"{secrets.randbelow(1_000_000):06d}"
-        code_hash, salt = hash_password(code)
+        code_hash, salt = hash_code(code)
         self._repo.replace_reset_code(found.user.id, code_hash, salt, now, now + OTP_MINUTES * 60)
         if not self._mailer.send_otp(found.user.email, code, OTP_MINUTES):
             self._repo.delete_reset_codes(found.user.id)
@@ -630,22 +713,22 @@ class AuthViewModel:
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
 
-        if self._api is not None:
-            try:
-                self._api.verify_reset_code(
-                    email.strip().lower(), code.strip()
-                )
-                return Result.success(
-                    "Verification successful. You can now create a new password."
-                )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
-
         email = email.strip().lower()
+        code = code.strip()
+
+        if self._api_client is not None:
+            try:
+                payload = self._api_client.verify_reset_code(email, code)
+                return Result.success(
+                    str(payload.get("message", "Verification code accepted."))
+                )
+            except APIError as exc:
+                return Result.failure(str(exc))
+
         invalid = Result.failure(
-            "The code is invalid or has expired.",
-            {"code": "The code is invalid or has expired."},
-        )
+                    "The code is invalid or has expired.",
+                    {"code": "The code is invalid or has expired."},
+                )
 
         found = self._repo.get_credentials(email)
 
@@ -672,7 +755,7 @@ class AuthViewModel:
                 "Too many wrong attempts. Please request a new code."
             )
 
-        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.salt):
             self._repo.add_reset_attempt(pending.id)
             return invalid
 
@@ -689,18 +772,19 @@ class AuthViewModel:
         if errors:
             return Result.failure("Please fix the highlighted fields.", errors)
 
-        if self._api is not None:
+        email = email.strip().lower()
+        code = code.strip()
+
+        if self._api_client is not None:
             try:
-                data = self._api.reset_password(
-                    email.strip().lower(),
-                    code.strip(),
-                    new_password,
+                payload = self._api_client.reset_password(
+                    email, code, new_password
                 )
                 return Result.success(
-                    data.get("message", "Password changed. You can log in now.")
+                    str(payload.get("message", "Password changed. You can log in now."))
                 )
-            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-                return Result.failure(self._cloud_error(exc))
+            except APIError as exc:
+                return Result.failure(str(exc))
 
         invalid = Result.failure(
             "The code is invalid or has expired.", {"code": "The code is invalid or has expired."}
@@ -721,7 +805,7 @@ class AuthViewModel:
         if pending.attempts >= MAX_RESET_ATTEMPTS:
             self._repo.delete_reset_codes(found.user.id)
             return Result.failure("Too many wrong attempts. Please request a new code.")
-        if not verify_password(code.strip(), pending.code_hash, pending.salt):
+        if not verify_code(code.strip(), pending.code_hash, pending.salt):
             self._repo.add_reset_attempt(pending.id)
             return invalid
         password_hash, salt = hash_password(new_password)

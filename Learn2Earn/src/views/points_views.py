@@ -8,7 +8,6 @@ from views.base import BaseView
 from views.components import bar_row, card, empty_state, muted, page_header
 
 
-
 class PointsView(BaseView):
     """Balance, history and premium feature redemption."""
 
@@ -21,7 +20,6 @@ class PointsView(BaseView):
     def refresh(self) -> None:
         """Redraw this screen from current state."""
         vm = self.ctx.vm.points
-        unlocked = vm.unlocked_keys()
         subscriptions = vm.subscriptions()
         history = vm.history()
 

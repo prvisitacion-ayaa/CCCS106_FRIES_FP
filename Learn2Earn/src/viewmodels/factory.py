@@ -1,5 +1,7 @@
+
 """Wires the repository, services and ViewModels together in one place."""
 
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,15 +43,27 @@ def build_viewmodels(
     uploads_dir: Path | None = None,
     mailer: Mailer | None = None,
     clock: Callable[[], float] = time.time,
-    api_client: APIClient | None = None,
 ) -> ViewModels:
     """Create the object graph used by the running app and by the tests."""
     store = AppStore()
     evaluator = AccuracyEvaluator()
     workflow = WorkflowService(repo, store, evaluator)
+
+    api_client = (
+        APIClient()
+        if os.getenv("LEARN2EARN_API_URL", "").strip()
+        else None
+    )
+
     return ViewModels(
         store=store,
-        auth=AuthViewModel(repo, store, mailer, clock, api_client),
+        auth=AuthViewModel(
+            repo,
+            store,
+            mailer,
+            clock,
+            api_client,
+        ),
         notes=NotesViewModel(
             repo,
             store,
@@ -58,13 +72,10 @@ def build_viewmodels(
             uploads_dir,
             api_client=api_client,
         ),
-
-        moderation=ModerationViewModel(
-            repo, store, workflow, evaluator, api_client=api_client
-        ),
+        moderation=ModerationViewModel(repo, store, workflow, evaluator),
         points=PointsViewModel(repo, store),
         accuracy=AccuracyViewModel(repo, store, evaluator),
-        summary=SummaryViewModel(repo, store, api_client=api_client),
+        summary=SummaryViewModel(repo, store),
         prefs=PreferencesViewModel(repo, store),
         repo=repo,
     )

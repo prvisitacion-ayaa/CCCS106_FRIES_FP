@@ -798,6 +798,7 @@ class MyNotesView(BaseView):
         )
 
     def clear_dates(self) -> None:
+        """Remove the date-range filter."""
         self.date_from = None
         self.date_to = None
         self._update_date_buttons()
@@ -900,15 +901,6 @@ class MyNotesView(BaseView):
                     ),
                 )
             )
-        actions.append(
-            ft.OutlinedButton(
-                "View",
-                icon=ft.Icons.VISIBILITY_OUTLINED,
-                on_click=ctx.guard(
-                    lambda _e, n=note: show_note_dialog(ctx, n)
-                ),
-            )
-        )
         actions.append(
             ft.TextButton(
                 "Delete",
