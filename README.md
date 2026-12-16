@@ -643,8 +643,8 @@ The packaged application is intended to run without requiring the recipient to i
 
 | Member | Assigned Role | Responsibilities |
 |---|---|---|
-| Visitacion, Princess Shyla | UI | [Assigned features and contributions] |
-| Villazer, Devine Grace | Backend | [Assigned features and contributions] |
+| Visitacion, Princess Shyla | UI | Design, Documentation, helped in every parts |
+| Villazer, Devine Grace | Backend | Data base, fix Functions |
 | Nomo, Micabelle Allison | Testing | Test execution, verification, and documentation of issues |
 
 Update this table with the actual team members and their contributions.
