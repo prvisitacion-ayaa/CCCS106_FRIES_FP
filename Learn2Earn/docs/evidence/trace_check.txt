@@ -1,0 +1,3 @@
+trace_check: 41 requirements, 270 test cases
+requirements with a test: 41/41 (0 verified by other methods or deferred)
+RESULT: PASS (every requirement traced to a test)

@@ -1,0 +1,29 @@
+Name                                      Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------------------------------
+src/services/__init__.py                      0      0      0      0   100%
+src/services/accuracy.py                     75      2     12      0    98%   74-75
+src/services/api_client.py                   26     26      4      0     0%   4-60
+src/services/keywords.py                     28      0      6      0   100%
+src/services/mailer.py                       45     35      8      0    19%   21, 25-46, 51-82
+src/services/originality.py                  75      5     18      3    91%   67, 77, 85, 123-124
+src/services/recommender.py                  54      0     18      1    99%   92->88
+src/services/review.py                       45     45     16      0     0%   7-79
+src/services/security.py                     17      2      2      0    89%   31-32
+src/services/text_extract.py                 55      2     16      2    94%   39, 60
+src/viewmodels/__init__.py                    0      0      0      0   100%
+src/viewmodels/accuracy_viewmodel.py         27      2      6      1    91%   26, 34
+src/viewmodels/auth_viewmodel.py            307     86    126     25    68%   89, 98-99, 121-122, 142, 153, 158-159, 162-163, 168-176, 189-191, 225-226, 270-277, 339-355, 362-364, 387, 398, 410, 424, 427, 445, 451-452, 470-471, 488, 503, 508, 511-512, 515-516, 521-522, 577-624, 670, 689-696
+src/viewmodels/factory.py                    33      0      0      0   100%
+src/viewmodels/moderation_viewmodel.py       92      0     18      1    99%   46->49
+src/viewmodels/notes_viewmodel.py           264     12     76     12    93%   194->197, 216, 232, 281, 284->291, 287, 326-327, 345, 356, 357->359, 367, 369->371, 373-374, 450
+src/viewmodels/points_viewmodel.py           36      2      2      0    95%   46-47
+src/viewmodels/preferences_viewmodel.py      26      0      2      0   100%
+src/viewmodels/result.py                     14      0      0      0   100%
+src/viewmodels/rewards.py                    32      1      2      1    94%   47
+src/viewmodels/storage.py                     5      0      0      0   100%
+src/viewmodels/store.py                      48      0      8      0   100%
+src/viewmodels/summary_viewmodel.py          31      0      0      0   100%
+src/viewmodels/validation.py                 36      0     18      0   100%
+src/viewmodels/workflow.py                   57      0     14      0   100%
+-------------------------------------------------------------------------------------
+TOTAL                                      1428    220    372     46    82%
