@@ -1,169 +1,749 @@
-# Learn2Earn
+# Combined project: CCCS 106 + CS 319 (IAS Track B1)
 
-> **Demo video (Unlisted YouTube):** _add link here after recording_
+# Learn2Earn: An Academic Note-Sharing and Reward Platform
 
-Learn2Earn is an academic note-sharing and reward platform for CSPC students. Students upload notes,
-an administrator reviews them, approved notes earn **Learn Points**, and points unlock premium
-features. Search uses TF-IDF with cosine similarity. Built with Flet (Python) for CCCS 106.
+Learn2Earn is a desktop application developed for Camarines Sur Polytechnic Colleges (CSPC) students. It provides a platform where students can upload, discover, save, and share academic notes. Students earn Learn Points when their submitted notes are reviewed and approved by an administrator. The application combines academic resource sharing, note moderation, reward management, and role-based access control.
 
-| Desktop width | 
-|---|
-| _docs/screenshots/desktop.png_ |
+> **IAS One-Sentence Test:** Learn2Earn protects academic resources and user operations through authenticated access, role-based permissions, and controlled administrative approval.
 
-(Add the screenshots to `docs/screenshots/` and link it here.)
+---
 
-## Features
+## Table of Contents
 
-**Integration option chosen: State Option** (advanced shared state across several views).
+1. [Project Information](#project-information)
+2. [Problem and Purpose](#problem-and-purpose)
+3. [Features](#features)
+4. [Technology Stack](#technology-stack)
+5. [User Roles and Permissions](#user-roles-and-permissions)
+6. [Screenshots](#screenshots)
+7. [Installation and Running the Application](#installation-and-running-the-application)
+8. [Development Setup](#development-setup)
+9. [Backend Deployment and Configuration](#backend-deployment-and-configuration)
+10. [Architecture](#architecture)
+11. [Security and Access Control](#security-and-access-control)
+12. [Data, Privacy, and Recovery](#data-privacy-and-recovery)
+13. [Testing and Quality Assurance](#testing-and-quality-assurance)
+14. [Windows Packaging](#windows-packaging)
+15. [Team Contributions](#team-contributions)
+16. [Git Workflow and Definition of Done](#git-workflow-and-definition-of-done)
+17. [Known Limitations](#known-limitations)
+18. [Credits and License](#credits-and-license)
 
-- Register / login with PBKDF2-salted hashes; first-run administrator setup; students use `username@my.cspc.edu.ph`.
-- Forgot password with an emailed one-time code (10 min expiry, 5 attempts, 60 s resend wait, single use, stored hashed).
-- Notes CRUD: drafts, validation, soft delete, file attachments (PDF, DOCX, PPTX, PNG, JPG, TXT, MD up to 100 MB) with text extraction from PDF, DOCX, PPTX, TXT, MD.
-- Ranked search (TF-IDF + cosine similarity) with relevance labels.
-- Note Accuracy Evaluation: relevance, clarity, completeness, consistency with trusted references.
-- Moderation workflow: Draft, Pending, Approved, Rejected, Archived (role-checked transitions).
-- Learn Points ledger and premium features (below). Profile editing, dark mode, responsive layout.
+---
 
-| State Option requirement | Where |
+## 1. Project Information
+
+| Information | Details |
 |---|---|
-| Shared state observed by several views | `viewmodels/store.py` (`AppStore`: current user, subscribers) |
-| Workflow with 4+ states | `viewmodels/workflow.py` (5 states, transitions, roles) |
-| Undo | `AppStore.push_undo/undo`: note delete, status change (reverses points), account delete, reference delete |
-| Persisted preferences | `settings` table: theme (per device), My Notes sort (per user) |
-| Derived state | balances, counts and summaries computed from the database, never stored twice |
+| Project Name | Learn2Earn |
+| Project Type | Desktop Application |
+| Application Version | 1.0.0 |
+| Programming Language | Python |
+| User Interface Framework | Flet 0.86.5 |
+| Architecture | MVVM with Service and Repository Layers |
+| Courses | CCCS 106 and CS 319 |
+| IAS Track | Track B1 |
+| Organization | Camarines Sur Polytechnic Colleges (CSPC) |
+| Target Users | CSPC Students and Administrators |
+| License | See [LICENSE](LICENSE) |
 
-### Learn Points and premium features
+**Academic Context**
 
-Approval earns **10 points**, **+5** if the accuracy score is 70 or more, never twice for the same note.
+- CCCS 106 – Application Development and Emerging Technologies
+- CS 319 – Information Assurance and Security
 
-| Feature | Cost | Effect |
-|---|---|---|
-| Enhanced Resource Filters | 50 | Subject and year-level filters in Browse Notes |
-| Expanded Saved Resources | 75 | Saved-notes limit 5 to 20 |
-| Priority Review Queue | 100 | Your pending notes appear first for the administrator |
+**Project Repository:** [CCCS106_FRIES_FP](https://github.com/prvisitacion-ayaa/CCCS106_FRIES_FP)
 
-## Download and install
+**Development Branch:** `Crammer-2`
 
-Release page: _add the GitHub Release link for v1.0.0_ (packages and `SHA256SUMS.txt` are attached there).
+---
 
-- **Requirements:** Windows 10/11 64-bit (or the platform of the package you download); no Python needed.
-- **Install:** unzip the package and run `Learn2Earn.exe`.
-- **Check the checksum** (compare with the line in `SHA256SUMS.txt`):
-  - Windows: `Get-FileHash .\Learn2Earn-1.0.0-windows.zip -Algorithm SHA256`
-  - macOS/Linux: `sha256sum Learn2Earn-1.0.0-windows.zip`
-- **Report a bug:** open a GitHub Issue on the repository.
+## 2. Problem and Purpose
 
-## Set up the environment
+Students often use different sources and platforms to find academic notes and learning materials. This can make it difficult to organize resources, discover useful notes, and identify materials that are relevant to their courses.
 
-**macOS / Linux (Terminal)**
+Learn2Earn addresses this problem by providing a centralized academic note-sharing platform.
+
+The application supports the following objectives:
+
+- Provide a centralized platform for student-uploaded academic resources.
+- Allow students to discover notes based on their academic interests and topics.
+- Encourage students to contribute useful learning materials.
+- Maintain resource quality through administrator review and approval.
+- Protect user accounts and application operations through access control.
+
+**Sustainable Development Goal**
+
+Learn2Earn supports **UN Sustainable Development Goal 4: Quality Education** by encouraging access to shared learning resources and supporting collaborative learning.
+
+---
+
+## 3. Features
+
+### Student Features
+
+- Student registration and authentication.
+- Email verification.
+- Password recovery through verification codes.
+- Dashboard for accessing application features.
+- Upload academic notes and attachments.
+- Browse administrator-approved academic resources.
+- Search notes using relevance-based matching.
+- View matched terms and relevance percentages.
+- Save notes for later access.
+- View personal submissions and their statuses.
+- Earn Learn Points when uploaded notes are approved.
+- Access optional features using earned points.
+
+### Administrator Features
+
+- Administrator authentication.
+- Dashboard for administrative activities.
+- Review submitted academic notes.
+- Approve or reject submissions.
+- Manage student accounts.
+- Manage academic references.
+- View application activity.
+
+### Search and Recommendation
+
+Learn2Earn uses TF-IDF and cosine similarity to identify academic resources relevant to a student's search query.
+
+Search results are grouped using these relevance labels:
+
+| Similarity Score | Label |
+|---|---|
+| 0.35 and above | Most Relevant |
+| 0.15 to below 0.35 | Relevant |
+| Below 0.15 | Related Resource |
+
+Only administrator-approved uploaded resources are included in the shared-resource search workflow.
+
+### Reward System
+
+Students earn Learn Points when their uploaded academic notes are approved by an administrator. These points can unlock optional application features.
+
+---
+
+## 4. Technology Stack
+
+| Component | Technology |
+|---|---|
+| Programming Language | Python 3.13 |
+| Desktop UI | Flet 0.86.5 |
+| Backend API | FastAPI |
+| Local Database | SQLite |
+| Cloud Database | PostgreSQL through Neon |
+| Object Storage | Tigris |
+| API Communication | HTTPX |
+| Password Security | bcrypt with legacy PBKDF2 verification support |
+| Search Algorithm | TF-IDF and Cosine Similarity |
+| PDF Processing | pypdf |
+| Testing | pytest |
+| Code Quality | Ruff |
+| Deployment | Render |
+| Version Control | Git and GitHub |
+
+The desktop application uses a shared API client to communicate with the deployed backend. Local SQLite storage is also retained for application functionality that has not yet been migrated to the cloud.
+
+---
+
+## 5. User Roles and Permissions
+
+Learn2Earn uses role-based access control (RBAC) to separate student and administrator responsibilities.
+
+| Feature / Permission | Student | Administrator |
+|---|:---:|:---:|
+| Register an account | Yes | No |
+| Log in | Yes | Yes |
+| Manage own account | Yes | Yes |
+| Upload academic notes | Yes | No |
+| Browse approved notes | Yes | Yes |
+| Search academic resources | Yes | Yes |
+| Save notes | Yes | No |
+| View own submissions | Yes | No |
+| Earn Learn Points | Yes | No |
+| Review submissions | No | Yes |
+| Approve or reject notes | No | Yes |
+| Manage user accounts | No | Yes |
+| Manage academic references | No | Yes |
+| View administrative activity | No | Yes |
+
+Protected operations must be validated through the application's security and service logic. Hiding a button or screen is not treated as the only authorization control.
+
+---
+
+## 6. Screenshots
+
+### Desktop Application
+
+![Learn2Earn Desktop View](docs/screenshots/desktop_view.png)
+
+### Additional Screenshots
+
+Additional application and architecture screenshots are available in:
+
+- `docs/screenshots/`
+- `docs/architecture/`
+- `docs/srs/`
+
+**Mobile-width screenshot:** [Add screenshot when available]
+
+---
+
+## 7. Installation and Running the Application
+
+### 7.1 Windows Packaged Application (For Group Testing)
+
+The project includes a packaged Windows application inside `build/windows`.
+
+Users who receive the complete project folder through Google Drive do not need to install Python, Flet, or the development dependencies to run the packaged application.
+
+**System Requirements**
+
+- Windows 10 or Windows 11 (64-bit).
+- Internet connection for cloud-connected features.
+- Sufficient storage space for the extracted project folder.
+
+**Steps**
+
+1. Download the complete Learn2Earn project folder from the shared Google Drive link.
+2. Extract the downloaded folder completely.
+3. Open the extracted `Learn2Earn` folder.
+4. Make sure the `build/windows` directory remains intact.
+5. Locate `Run-Learn2Earn.bat`.
+6. Double-click `Run-Learn2Earn.bat`.
+7. Wait for the application to launch.
+8. Register or log in using your own student account.
+
+**Important Notes**
+
+- Keep the entire project folder together.
+- Do not move the executable separately from its supporting build files.
+- Use `Run-Learn2Earn.bat` instead of launching the executable directly because the batch file configures the cloud API URL.
+- An internet connection is required for cloud-connected functionality.
+- Report any errors, login problems, or features that do not work as expected.
+
+**Google Drive Distribution Link:** [Insert shared Google Drive link]
+
+### 7.2 Release Information
+
+| Item | Link |
+|---|---|
+| GitHub Repository | https://github.com/prvisitacion-ayaa/CCCS106_FRIES_FP |
+| Release Page | [Insert GitHub Release URL] |
+| Windows Package | [Insert package link] |
+| SHA-256 Checksum | [Insert checksum] |
+
+---
+
+## 8. Development Setup
+
+This section is for developers who want to run Learn2Earn from its source code instead of using the packaged Windows application.
+
+### Requirements
+
+- Python 3.13
+- Git
+- Internet connection
+- A compatible operating system
+- Required Python packages listed in `requirements.txt`
+
+### 8.1 Clone the Repository
 
 ```bash
-python3 --version                  # must be 3.12 or newer
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-cp .env.example .env               # optional: SMTP settings for password-reset emails
+git clone --branch Crammer-2 --single-branch https://github.com/prvisitacion-ayaa/CCCS106_FRIES_FP.git
 ```
 
-**Windows (PowerShell)**
+Navigate to the project folder:
+
+```bash
+cd CCCS106_FRIES_FP/Learn2Earn
+```
+
+### 8.2 Create a Virtual Environment
+
+**Windows PowerShell**
 
 ```powershell
-py --version                       # must be 3.12 or newer
-py -m venv .venv
-.venv\Scripts\Activate.ps1
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+**macOS / Linux**
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+```
+
+### 8.3 Install Dependencies
+
+Upgrade pip:
+
+```bash
 python -m pip install --upgrade pip
+```
+
+Install the required packages:
+
+```bash
 pip install -r requirements.txt
-Copy-Item .env.example .env        # optional: SMTP settings for password-reset emails
 ```
 
-If PowerShell refuses to run `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
-`.env` (git-ignored) holds `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`; real
-credentials never go in code or git. Without `SMTP_HOST` the Forgot password screen says email is not set up.
+### 8.4 Configure Environment Variables
 
-## Run from source
+Copy the example environment file.
+
+**Windows PowerShell**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**macOS / Linux**
 
 ```bash
-flet run src/main.py
+cp .env.example .env
 ```
 
-First launch: choose **First-time setup** on the login screen to create the administrator, then
-**Load synthetic demo data** on the admin dashboard.
+Edit `.env` and configure the required development settings.
 
-## Run the tests
+Do not commit `.env` to GitHub. Never place real passwords, API keys, database credentials, or encryption secrets in the repository.
+
+### 8.5 Run the Application
+
+From the `Learn2Earn` project directory:
 
 ```bash
-ruff check .
-pytest --cov --cov-report=term-missing
+flet run
 ```
 
-The terminal report lists coverage per file (target: 70% or more for `viewmodels/` and `data/`).
-Tests do not open a window. CI (`.github/workflows/ci.yml`) runs both commands on every push and pull request.
+### 8.6 Demo Data
 
-## Build the package
+The project includes:
 
-```bash
-flet build windows        # built on: Windows 11 (fill in the platform your team used)
+```text
+scripts/seed_demo.py
 ```
 
-Check search after building: scikit-learn must be bundled in the package. See `docs/RELEASE.md`.
+This script is intended to create fictional demonstration data when running the project from source.
 
-## Architecture
+Only run it with an appropriately configured development database. Do not run demo-seeding scripts against the production database.
 
-```
-View (Flet only)  ->  ViewModel (rules, no Flet)  ->  Repository (only SQL)  ->  SQLite
-                         |  AppStore: user, observers, undo stack
-src/
-  main.py        entry point, logging, screen switching
-  app_info.py    app name and version (shown on About)
-  views/         Flet screens; no SQL, no business rules
-  viewmodels/    validation, workflow, points, undo, preferences (no Flet imports)
-  services/      TF-IDF recommender, accuracy evaluator, password hashing, mailer, text extraction
-  data/          schema and migrations, Repository, models, demo seed, data-folder paths, .env loader
-  assets/        icon.png
-tests/           pytest (not shipped)       docs/   screenshots and release notes
+---
+
+## 9. Backend Deployment and Configuration
+
+Learn2Earn uses a FastAPI backend deployed through Render.
+
+**Deployed API**
+
+```text
+https://learn2earn-api-c8r5.onrender.com
 ```
 
-## Data and privacy
+**Health Check**
 
-SQLite file `learn2earn.db` in the per-user data folder (`FLET_APP_STORAGE_DATA` if set, else the OS
-user-data folder; the path is shown on About). Attachments are copied to an `uploads` folder beside it.
-Stored: accounts (salted password hashes, never plain text), notes, bookmarks, points ledger,
-redemptions, trusted references, activity log, preferences, hashed reset codes. **Only synthetic data is used** for demos and tests.
+```text
+https://learn2earn-api-c8r5.onrender.com/api/v1/health
+```
 
-## Definition of Done and workflow
+**Database Readiness**
 
-- **Done =** acceptance criteria met; `ruff check .` and `pytest` pass; no SQL in views or Flet in viewmodels; docstrings on public code; checked at 360 px and desktop widths; README/CHANGELOG updated; reviewed by another member.
-- **Branches:** `feature/<short-name>`, `fix/<short-name>`, `docs/<short-name>`; work on a branch, never directly on `main`.
-- **Reviews:** every pull request (template in `.github/pull_request_template.md`) needs one approval from a teammate and green CI. Commit messages: `type(scope): summary`.
+```text
+https://learn2earn-api-c8r5.onrender.com/api/v1/health/ready
+```
 
-## Team
+The desktop application connects to the backend through its API client.
 
-| Member | Role | Owns |
-|---|---|---|
-| Visitacion, Princess Shayla B. | _fill in_ | _fill in_ |
-| Villazer, Devine Grace S. | _fill in_ | _fill in_ |
-| Nomo, Micabelle Allison L. | _fill in_ | _fill in_ |
+The Windows launcher configures the API URL automatically.
 
-## Credits, license, and AI use disclosure
+### Local Backend Development
 
-| Library | License |
+The backend source code is located in:
+
+```text
+backend/
+```
+
+Install backend dependencies from its own requirements file:
+
+```powershell
+cd backend
+
+py -3.13 -m venv .venv
+
+.\.venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+
+pip install -r requirements.txt
+```
+
+Configure the backend environment using `backend/.env.example`. Use a development database and development-only secrets.
+
+Run database migrations:
+
+```powershell
+alembic upgrade head
+```
+
+Start the development API:
+
+```powershell
+uvicorn app.main:app --reload
+```
+
+The local API will normally be available at:
+
+```text
+http://127.0.0.1:8000
+```
+
+Do not copy production credentials into development environment files.
+
+---
+
+## 10. Architecture
+
+Learn2Earn follows a four-layer architecture combining Model-View-ViewModel (MVVM) with service and repository responsibilities.
+
+| Layer | Responsibility |
 |---|---|
-| Flet (flet, flet-desktop, flet-cli, flet-web) | Apache-2.0 |
-| scikit-learn | BSD-3-Clause |
-| pypdf | BSD-3-Clause |
-| pytest, pytest-cov | MIT |
-| ruff | MIT |
+| View | Displays the interface and receives user interactions. |
+| ViewModel | Manages screen state and application commands. |
+| Service | Handles application rules, authentication, authorization, and protected operations. |
+| Repository | Handles database access and persistence. |
 
-The icon (`src/assets/icon.png`) was generated with Pillow for this project. Project license: MIT, see [LICENSE](LICENSE).
+### Architecture Flow
 
-**AI use disclosure.** The team used an AI assistant (Claude, by Anthropic) to do the readme fie of the project
+```text
+User
+  |
+  v
+Flet Views
+  |
+  v
+ViewModels
+  |
+  v
+Services
+  |
+  +--------------------+
+  |                    |
+  v                    v
+API Client          Repository
+  |                    |
+  v                    v
+FastAPI API          SQLite
+  |
+  v
+Cloud Database
+(PostgreSQL / Neon)
+  |
+  v
+Object Storage
+(Tigris)
+```
 
-## Known limitations
+The API client handles communication with the cloud backend, while the repository layer handles local persistence.
 
-- Accuracy scores measure text similarity and structure; they do not prove correctness (stated in the app).
-- Text is read from PDF, DOCX, PPTX, TXT and MD attachments; scanned PDFs and images are stored but not read, so students paste the text.
-- Password reset needs an SMTP server and works for student accounts only; there is no email verification at registration.
-- Phone layout is implemented (bottom bar, wrapping cards) but only desktop was tested on a real display.
-- Packaging with scikit-learn has not been verified yet.
-- Learn Points have no cash value and exist only inside the platform.
+The application separates user-interface responsibilities from business logic and data access to improve maintainability and testability.
+
+### Architecture Diagrams
+
+See:
+
+- `docs/architecture/`
+- `docs/srs/`
+
+---
+
+## 11. Security and Access Control
+
+Learn2Earn includes security features designed to protect user accounts, application resources, and administrative operations.
+
+### Authentication
+
+- Password hashing using bcrypt.
+- Legacy PBKDF2 password verification support.
+- Login attempt restrictions and temporary lockout.
+- Session management and expiration.
+- Account verification and password recovery workflows.
+- Generic authentication error handling where applicable.
+
+### Authorization
+
+- Role-based access control.
+- Student and administrator permission separation.
+- Protected administrative operations.
+- Ownership checks for user-specific resources.
+- Separation of duties for protected workflows.
+
+### Audit and Encryption
+
+The security modules include:
+
+- HMAC-based audit logging and chain verification.
+- Field encryption support.
+- Environment-first key management.
+- Fail-closed handling for missing or invalid security keys.
+
+### Security Documentation
+
+Additional information is available in:
+
+- `docs/security_design.md`
+- `docs/CLOUD_AUTH_SESSION_DESIGN.md`
+- `docs/rbac_gate_check.md`
+- `docs/threat_model_and_risks.md`
+- `docs/policy_and_compliance.md`
+- `docs/test_and_pentest_report.md`
+
+---
+
+## 12. Data, Privacy, and Recovery
+
+Learn2Earn handles account information, academic resources, uploaded attachments, and application activity.
+
+### Data Storage
+
+| Data | Storage |
+|---|---|
+| Local application data | SQLite |
+| Cloud account and application records | PostgreSQL through Neon |
+| Uploaded object files | Tigris object storage |
+| Application logs | Local application data directory |
+| Security keys | Protected application configuration / key storage |
+
+### Privacy and Security Practices
+
+- Environment variables are used for sensitive configuration.
+- Production credentials are excluded from source control.
+- User access is controlled through authentication and authorization.
+- Administrative operations are restricted by role.
+- Local database and application data are separated from the source-code directory.
+
+### Backup and Recovery
+
+Refer to:
+
+`docs/bia_and_recovery.md`
+
+The document describes the project's business impact and recovery considerations.
+
+---
+
+## 13. Testing and Quality Assurance
+
+Learn2Earn uses automated tests to verify application behavior, security controls, and backend functionality.
+
+### Desktop Application Tests
+
+From the `Learn2Earn` directory:
+
+```powershell
+python -m pytest .\tests -q
+```
+
+### Backend Tests
+
+From the `Learn2Earn/backend` directory:
+
+```powershell
+python -m pytest .\tests -q
+```
+
+### Code Quality
+
+Run Ruff:
+
+```powershell
+ruff check .
+```
+
+### Test Coverage
+
+Run:
+
+```powershell
+pytest --cov=src --cov-report=term-missing --cov-report=html
+```
+
+Open the generated HTML report:
+
+```powershell
+start htmlcov\index.html
+```
+
+### Security Scans
+
+The project also uses:
+
+```powershell
+bandit -r src backend/app
+```
+
+```powershell
+pip-audit -r requirements.txt
+```
+
+Security scan reports should be reviewed and retained in the appropriate security documentation folder before the final submission.
+
+### Continuous Integration
+
+The GitHub Actions workflow is located at:
+
+```text
+.github/workflows/ci.yml
+```
+
+It runs automated quality checks for repository changes.
+
+---
+
+## 14. Windows Packaging
+
+Learn2Earn uses Flet to create a standalone Windows desktop application.
+
+### Build Command
+
+From the project root:
+
+```powershell
+flet build windows
+```
+
+The generated application is located in:
+
+```text
+build/windows/
+```
+
+The complete build directory must be retained when distributing the application.
+
+### Distribution
+
+For Windows testing, distribute the complete project folder containing:
+
+- Application source files.
+- Backend files.
+- Documentation.
+- `build/windows/`.
+- `Run-Learn2Earn.bat`.
+
+Do not distribute only the executable file.
+
+The packaged application is intended to run without requiring the recipient to install Python or the development dependencies.
+
+---
+
+## 15. Team Contributions
+
+| Member | Assigned Role | Responsibilities |
+|---|---|---|
+| Visitacion, Princess Shyla | UI | Design, Documentation, helped in every parts |
+| Villazer, Devine Grace | Backend | Data base, fix Functions |
+| Nomo, Micabelle Allison | Testing | Test execution, verification, and documentation of issues |
+
+Update this table with the actual team members and their contributions.
+
+---
+
+## 16. Git Workflow and Definition of Done
+
+### Branching Strategy
+
+The project uses Git and GitHub for version control.
+
+The personal development branch used for the latest Learn2Earn update is:
+
+```text
+Crammer-2
+```
+
+The group integration branch is:
+
+```text
+main
+```
+
+### Development Workflow
+
+1. Create or use the appropriate development branch.
+2. Implement the assigned changes.
+3. Run the relevant automated tests.
+4. Review the changes before staging.
+5. Commit changes with descriptive messages.
+6. Push changes to the appropriate branch.
+7. Create a Pull Request for group review.
+8. Merge only after review and successful verification.
+
+### Definition of Done
+
+A change is considered ready for integration when:
+
+- The implementation meets its intended requirements.
+- Relevant automated tests pass.
+- No unintended files or secrets are included.
+- Code quality checks are completed.
+- Documentation is updated when necessary.
+- The changes have been reviewed before merging.
+
+---
+
+## 17. Known Limitations
+
+The following limitations should be considered when using or evaluating Learn2Earn:
+
+1. Not all application features have been migrated to cloud storage.
+2. Some application functionality continues to use local SQLite persistence.
+3. Cloud-connected features require an active internet connection.
+4. Email verification and password recovery depend on the backend email configuration.
+5. The Windows packaged application is intended for Windows systems.
+6. The application requires further integration and compatibility testing before claiming complete cloud synchronization.
+7. Search results depend on the content and quality of uploaded academic resources.
+8. The application is an academic project prototype and is not presented as a production-certified enterprise platform.
+
+---
+
+## 18. Credits and License
+
+### Project Credits
+
+Developed by the Learn2Earn project team for:
+
+- CCCS 106 – Application Development and Emerging Technologies
+- CS 319 – Information Assurance and Security
+
+Camarines Sur Polytechnic Colleges (CSPC)
+
+### AI Use and Contribution Statement
+
+Refer to:
+
+[`docs/contribution_and_ai_statement.md`](docs/contribution_and_ai_statement.md)
+
+### License
+
+This project is distributed under the license included in:
+
+[`LICENSE`](LICENSE)
+
+---
+
+## Project Demonstration Videos
+
+**CCCS 106 – Application Development Demo and Code Walkthrough**
+
+[\[YouTube Link\]](https://youtu.be/b4Nww4k8B3E?si=pU3dge5Jlri4TV-k)
+
+**CS 319 – Information Assurance and Security Demo**
+
+[\[YouTube Link\]](https://youtu.be/b4Nww4k8B3E?si=pU3dge5Jlri4TV-k)
+
+
+---
+
+**Learn2Earn — Share Knowledge. Earn Points. Learn Together.**
